@@ -134,7 +134,7 @@ export default function LoginPage() {
       recaptchaRef.current = null;
     } catch (sendError) {
       const firebaseCode = typeof sendError === "object" && sendError && "code" in sendError ? String(sendError.code) : "unknown";
-      console.error("[Firebase Phone Auth] SMS request failed:", firebaseCode);
+      console.warn("[Firebase Phone Auth] SMS request failed:", firebaseCode);
       recaptchaRef.current?.clear();
       recaptchaRef.current = null;
       setError(`${firebaseErrorMessage(sendError)} You can still enter the verification code or change the phone number.`);
