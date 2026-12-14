@@ -75,7 +75,7 @@ const configs: Record<string, RoleShellConfig> = {
     { href: "/storefront/pos", label: "POS", icon: BarcodeIcon },
     { href: "/storefront/profile", label: "Profile", icon: UserCircleIcon },
     { href: "/storefront/notifications", label: "Alerts", icon: BellSimpleIcon },
-  ], [0, 1, 4]),
+  ], [0, 1, 2, 3, 8]),
   asm: makeConfig("ASM Portal", [
     { href: "/asm/dashboard", label: "Home", icon: HouseIcon },
     { href: "/asm/orders", label: "Orders", icon: ReceiptIcon },
