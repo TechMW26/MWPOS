@@ -14,6 +14,11 @@ import { useEffect } from 'react'
 export function PwaRegister () {
   useEffect(() => {
     if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return
+    if (process.env.NODE_ENV !== 'production') {
+      navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(reg => { if (((reg.active || reg.waiting || reg.installing)?.scriptURL || '').endsWith('/sw.js')) reg.unregister() })).catch(() => {})
+      window.caches?.keys().then(keys => keys.filter(k => k.startsWith('mwpos-')).forEach(k => window.caches.delete(k))).catch(() => {})
+      return
+    }
 
     const register = () => {
       navigator.serviceWorker

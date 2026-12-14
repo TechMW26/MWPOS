@@ -38,7 +38,8 @@ export async function POST(request: Request) {
       const superadminPhone = process.env.SEED_SUPERADMIN_PHONE
         ? normalizePhoneNumber(process.env.SEED_SUPERADMIN_PHONE)
         : null;
-      if (!superadminPhone || phone !== superadminPhone) {
+      const devAnyPhone = process.env.NODE_ENV !== "production" && process.env.DEV_MASTER_OTP_ANY_PHONE === "true";
+      if (!devAnyPhone && (!superadminPhone || phone !== superadminPhone)) {
         return NextResponse.json({ message: "Continue with Firebase verification", useFirebase: true }, { status: 422 });
       }
       masterLogin = true;

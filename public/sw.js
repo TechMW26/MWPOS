@@ -9,7 +9,7 @@
 //   - Update management
 // ============================================================
 
-const APP_VERSION = 'mwpos-v3'
+const APP_VERSION = 'mwpos-v4'
 const CACHE_NAMES = {
   static: `${APP_VERSION}-static`,
   pages: `${APP_VERSION}-pages`,
@@ -39,7 +39,7 @@ self.addEventListener('install', event => {
       })
       .catch(err => console.error('[PWA-SW] Pre-cache error:', err))
   )
-  // NOTE: NOT calling skipWaiting() — avoids infinite reload loops.
+  self.skipWaiting() // was: NOT calling skipWaiting() — avoids infinite reload loops.
 })
 
 // ── Activate — clean old caches ───────────────────────────
@@ -72,6 +72,10 @@ self.addEventListener('fetch', event => {
   if (url.origin !== self.location.origin) return
   if (url.pathname.startsWith('/api/')) return
   if (url.pathname === '/firebase-messaging-sw.js') return
+  if (request.headers.get('RSC') === '1' || url.searchParams.has('_rsc')) return
+  const ext = url.pathname.split('.').pop()
+  const isStatic = url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/icons/') || ['png','jpg','jpeg','webp','svg','ico','woff','woff2'].includes(ext)
+  if (request.mode !== 'navigate' && !isStatic) return
 
   // ── Navigation requests (HTML pages) — network first ────
   if (request.mode === 'navigate') {
