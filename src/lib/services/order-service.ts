@@ -252,14 +252,14 @@ export async function createOrder(input: CreateOrderInput, session: SessionData)
   const paymentMode = input.paymentMode ?? "PAY_LATER";
   const paymentProvider = paymentMode === "PAY_LATER" ? "KHATA" : input.paymentProofType === "CHEQUE" ? "CHEQUE" : input.paymentProofType === "ONLINE" ? "ONLINE" : "RAZORPAY";
   const khataEntryId = paymentMode === "PAY_LATER" ? uuidv4() : null;
-  const initialStatus: OrderStatus = placedByDistributor || placedByCf ? "PENDING_CF_APPROVAL" : "PENDING_OTP";
+  const initialStatus: OrderStatus = placedByDistributor ? "PENDING_CF_APPROVAL" : "PENDING_OTP";
 
   const initialStatusChange: OrderStatusChange = {
     from: null,
     to: initialStatus,
     changedBy: session.uid,
     changedAt: now,
-    notes: placedByCf ? "Direct order created by C&F" : placedByDistributor ? "Order created by distributor — awaiting C&F approval" : "Order created by ASM — awaiting distributor OTP verification",
+    notes: placedByCf ? "Order created by C&F - awaiting distributor acceptance" : placedByDistributor ? "Order created by distributor — awaiting C&F approval" : "Order created by ASM — awaiting distributor OTP verification",
   };
 
   const order: Order = {
@@ -268,7 +268,7 @@ export async function createOrder(input: CreateOrderInput, session: SessionData)
     sourceStoreId: input.sourceStoreId,
     asmId: input.asmId,
     placedByUid: session.uid,
-    otpStatus: placedByDistributor || placedByCf ? "VERIFIED" : "PENDING",
+    otpStatus: placedByDistributor ? "VERIFIED" : "PENDING",
     otpRequestId: null,
     otpExpiresAt: null,
     otpChannel: null,
@@ -327,7 +327,7 @@ export async function createOrder(input: CreateOrderInput, session: SessionData)
   try {
     // Khata balance must be incremented atomically AFTER the idempotency claim,
     // otherwise a duplicate request would debit the balance twice.
-    if ((placedByDistributor || placedByCf) && paymentMode === "PAY_LATER" && khataEntryId) {
+    if (placedByDistributor && paymentMode === "PAY_LATER" && khataEntryId) {
       const balanceResult = await adminDb.ref(`khataBalances/${input.distributorId}`).transaction((current) => {
         const currentBalance = current && typeof current.balancePaise !== "undefined"
           ? finiteNumber(current.balancePaise, 0) ?? 0
@@ -372,7 +372,7 @@ export async function createOrder(input: CreateOrderInput, session: SessionData)
   }).catch((error) => console.error("[Order] Failed to write creation audit log:", error));
 
   let notificationDelivery: OrderResult["notificationDelivery"];
-  if (!placedByDistributor && !placedByCf) {
+  if (!placedByDistributor) {
     notificationDelivery = await sendOrderApprovalNotification({
       orderId,
       distributor,
@@ -381,8 +381,8 @@ export async function createOrder(input: CreateOrderInput, session: SessionData)
     });
   }
 
-  // Notify C&F if assigned
-  if (cfId) {
+  // Notify C&F if assigned (not when the C&F placed the order themselves)
+  if (cfId && !placedByCf) {
     try {
       const cfSnap = await adminDb.ref(`users/${cfId}`).get();
       if (cfSnap.exists() && cfSnap.val().email) {

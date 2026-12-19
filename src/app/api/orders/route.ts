@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
-import { getOrder, createOrder, approveOrder } from "@/lib/services/order-service";
+import { getOrder, createOrder } from "@/lib/services/order-service";
 import { createOrderSchema } from "@/lib/validation/schemas";
 import { v4 as uuidv4 } from "uuid";
 import { adminDb } from "@/lib/db/admin";
@@ -125,7 +125,9 @@ export async function POST(request: Request) {
     // depend on warehouse configuration and collection size.
     const assignedCfId = session.role === "C_AND_F" ? session.uid : session.cfId;
 
-    let order = await createOrder({
+    // C&F orders now wait for the distributor to accept (like ASM orders);
+    // /api/orders/distributor-decision approves them right after acceptance.
+    const order = await createOrder({
       ...parsed.data,
       distributorId,
       sourceStoreId: null,
@@ -133,10 +135,6 @@ export async function POST(request: Request) {
       assignedCfId,
       idempotencyKey: parsed.data.idempotencyKey || uuidv4(),
     }, session);
-
-    if (session.role === "C_AND_F") {
-      order = await approveOrder(order.orderId, session, "Directly placed and approved by C&F");
-    }
 
     return NextResponse.json(order, { status: 201 });
   } catch (error) {

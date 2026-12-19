@@ -4,7 +4,7 @@ import { z } from "zod";
 import { getSession } from "@/lib/auth/session";
 import { adminDb } from "@/lib/db/admin";
 import { canSessionVerifyDistributorOrder } from "@/lib/orders/workflow";
-import { cancelOrder } from "@/lib/services/order-service";
+import { approveOrder, cancelOrder } from "@/lib/services/order-service";
 import { writeAuditLog } from "@/lib/services/audit-service";
 import { notifyOrderParticipants } from "@/lib/notifications/order-events";
 import type { KhataLedgerEntry, Order } from "@/types/models";
@@ -96,6 +96,16 @@ export async function POST(request: Request) {
     }).catch((error) => console.error("[Distributor decision] Audit log failed:", error));
     await notifyOrderParticipants({ ...order, otpStatus: "VERIFIED", status: nextStatus }, nextStatus, session.uid)
       .catch((error) => console.error("[Distributor decision] Notification failed:", error));
+    // The C&F placed this order, so their approval is already given: approve it now.
+    // If approval fails (e.g. not enough stock) the order simply waits for the C&F as usual.
+    if (order.cfId && order.placedByUid === order.cfId) {
+      try {
+        const approved = await approveOrder(order.id, session, "Placed by C&F and accepted by distributor");
+        return NextResponse.json({ orderId: order.id, status: approved.status });
+      } catch (approveError) {
+        console.error("[Distributor decision] Auto-approval of C&F order failed:", approveError);
+      }
+    }
     return NextResponse.json({ orderId: order.id, status: nextStatus });
   } catch (error) {
     await claimRef.set(previous).catch(() => {});
