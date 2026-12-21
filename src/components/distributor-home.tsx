@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRightIcon, ArrowUpIcon, ArrowsClockwiseIcon, CheckCircleIcon, CircleNotchIcon, ClipboardTextIcon, ExclamationMarkIcon, PackageIcon, ShoppingBagIcon, XCircleIcon } from "@phosphor-icons/react";
 import { invalidateJson } from "@/lib/client/api-cache";
-import { buzz, CountUp, MotionStyles, orderNumber, rupees, simpleStatus, timeAgo, type InboxOrder } from "@/components/distributor-shared";
+import { buzz, CountUp, MotionStyles, orderNumber, rupees, simpleStatus, SourceTag, timeAgo, type InboxOrder } from "@/components/distributor-shared";
 
 const CLOSED = ["CANCELLED", "REJECTED", "CF_REJECTED"];
 
@@ -21,7 +21,7 @@ export function DistributorHome() {
   const load = useCallback(async () => {
     try {
       const response = await fetch("/api/orders/distributor-inbox", { cache: "no-store" });
-      const data = await response.json();
+      const data = await response.json().catch(() => ({ message: "Server did not answer. Please try again." }));
       if (!response.ok) throw new Error(data?.message || "Could not load orders");
       setOrders(data);
       setError("");
@@ -153,6 +153,7 @@ export function DistributorHome() {
             <span className="min-w-0">
               <span className="block text-xl font-bold text-slate-900">Order received</span>
               <span className="block truncate text-sm text-slate-500">Order {orderNumber(order.id)} · {timeAgo(order.createdAt)}</span>
+              <span className="mt-1.5 block"><SourceTag role={order.placedBy?.role} name={order.placedBy?.name} /></span>
             </span>
             <span className="relative flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold tracking-wide text-emerald-700">
               <span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" /><span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" /></span>
@@ -194,7 +195,7 @@ export function DistributorHome() {
             const status = simpleStatus(order.status);
             return <Link key={order.id} href={`/storefront/orders/${order.id}`} className="dx-rise dx-press flex items-center gap-3 rounded-2xl bg-white p-3 ring-1 ring-slate-200" style={{ animationDelay: `${280 + index * 50}ms` }}>
               <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${status.tone}`}><status.icon className="h-6 w-6" weight="fill" /></span>
-              <span className="min-w-0 flex-1"><span className="block truncate font-semibold text-slate-900">{order.title}</span><span className="block text-sm text-slate-500">{status.label} · {timeAgo(order.createdAt)}</span></span>
+              <span className="min-w-0 flex-1"><span className="block truncate font-semibold text-slate-900">{order.title}</span><span className="block text-sm text-slate-500">{status.label} · {timeAgo(order.createdAt)}</span><span className="mt-1 block"><SourceTag role={order.placedBy?.role} /></span></span>
               <span className="shrink-0 font-bold text-slate-900">{rupees(order.totalPaise)}</span>
             </Link>;
           })}</div>}

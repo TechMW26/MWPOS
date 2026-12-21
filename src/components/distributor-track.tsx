@@ -4,14 +4,14 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeftIcon, CaretDownIcon, CheckCircleIcon, CircleNotchIcon, ClipboardTextIcon, HeadsetIcon, PackageIcon, ShoppingBagIcon, TruckIcon, XCircleIcon, type Icon } from "@phosphor-icons/react";
 import { invalidateJson } from "@/lib/client/api-cache";
-import { Box3D, buzz, MotionStyles, orderNumber, rupees, simpleStatus } from "@/components/distributor-shared";
+import { Box3D, buzz, MotionStyles, orderNumber, rupees, simpleStatus, SourceTag } from "@/components/distributor-shared";
 
 type TimelineEntry = { id: string; from: string | null; to: string; changedAt: string; notes?: string | null; actorName?: string };
 type TrackOrder = {
   id: string; status: string; createdAt: string; totalPaise: number; paymentMode: string; notes: string | null;
   items?: Record<string, { productName: string; sku: string; quantity: number }>;
   timeline?: TimelineEntry[];
-  context?: { distributor?: { name: string }; cf?: { name: string } | null };
+  context?: { distributor?: { name: string }; cf?: { name: string } | null; placedBy?: { name: string; role: string | null } | null };
 };
 
 const STEP_TEXT: Record<string, { label: string; icon: Icon }> = {
@@ -54,7 +54,7 @@ export function DistributorTrack({ orderId }: { orderId: string }) {
   const load = useCallback(async () => {
     try {
       const response = await fetch(`/api/orders?orderId=${encodeURIComponent(orderId)}`, { cache: "no-store" });
-      const data = await response.json();
+      const data = await response.json().catch(() => ({ message: "Server did not answer. Please try again." }));
       if (!response.ok) throw new Error(data?.message || "Could not load the order");
       setOrder(data);
       setError("");
@@ -98,7 +98,7 @@ export function DistributorTrack({ orderId }: { orderId: string }) {
       <div className="h-72 animate-pulse rounded-3xl bg-slate-200/70" />
     </div>;
     return <div className="flex min-h-[55vh] flex-col items-center justify-center gap-3 text-slate-500">
-      <p role="alert" className="text-red-700">{error}</p><Link href="/storefront/orders" className="font-semibold text-blue-700">Back to orders</Link>
+      <p role="alert" className="px-6 text-center text-red-700">{error}</p><button type="button" onClick={() => { setError(""); load(); }} className="dx-press rounded-xl bg-blue-700 px-5 py-3 font-bold text-white">Try again</button><Link href="/storefront/orders" className="font-semibold text-blue-700">Back to orders</Link>
     </div>;
   }
 
@@ -125,6 +125,7 @@ export function DistributorTrack({ orderId }: { orderId: string }) {
         <div className="pr-4"><p className="text-slate-500">Status</p><p key={status.label} className={`dx-pop mt-1 flex items-center gap-2 text-2xl font-black ${status.text}`}>{moving && <span className="relative flex h-2.5 w-2.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-blue-400 opacity-75" /><span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-blue-600" /></span>}{status.label}</p></div>
         <div className="pl-4"><p className="text-slate-500">Ordered on</p><p className="mt-1 text-2xl font-black text-slate-900">{day(order.createdAt)}</p></div>
       </div>
+      {order.context?.placedBy?.role && <div className="mt-4 flex items-center gap-2 border-t border-slate-100 pt-3 text-sm text-slate-500">Order source <SourceTag role={order.context.placedBy.role} name={order.context.placedBy.name} /></div>}
       {!cancelled && <div className="mt-8 px-3">
         <div className="relative h-16">
           <span className="absolute -translate-x-1/2 transition-[left] duration-[1400ms] ease-out" style={{ left: `${progress * 100}%`, top: 0 }} aria-hidden>

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { CaretRightIcon, CircleNotchIcon, PackageIcon, PlusIcon } from "@phosphor-icons/react";
 import { invalidateJson } from "@/lib/client/api-cache";
-import { buzz, MotionStyles, orderNumber, rupees, simpleStatus, timeAgo, type InboxOrder } from "@/components/distributor-shared";
+import { buzz, MotionStyles, orderNumber, rupees, simpleStatus, SourceTag, timeAgo, type InboxOrder } from "@/components/distributor-shared";
 
 const DONE = ["DELIVERED", "CANCELLED", "REJECTED", "CF_REJECTED"];
 type Tab = "active" | "done" | "all";
@@ -20,7 +20,7 @@ export function DistributorOrders() {
   const load = useCallback(async () => {
     try {
       const response = await fetch("/api/orders/distributor-inbox", { cache: "no-store" });
-      const data = await response.json();
+      const data = await response.json().catch(() => ({ message: "Server did not answer. Please try again." }));
       if (!response.ok) throw new Error(data?.message || "Could not load orders");
       setOrders(data);
       setError("");
@@ -103,7 +103,7 @@ export function DistributorOrders() {
               <span className="shrink-0 text-lg font-bold text-slate-900">{rupees(order.totalPaise)}</span>
             </span>
             <span className="mt-0.5 block truncate text-sm text-slate-500">{orderNumber(order.id)} · {units} units · {timeAgo(order.createdAt)}</span>
-            <span className={`mt-1 block text-sm font-bold ${status.text}`}>{status.label}</span>
+            <span className="mt-1 flex flex-wrap items-center gap-2"><span className={`text-sm font-bold ${status.text}`}>{status.label}</span><SourceTag role={order.placedBy?.role} name={order.placedBy?.name} /></span>
           </span>
           <CaretRightIcon className="h-5 w-5 shrink-0 text-slate-300" weight="bold" />
         </Link>

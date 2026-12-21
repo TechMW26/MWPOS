@@ -80,10 +80,16 @@ export async function GET(request: Request) {
   const limit = Math.min(500, Math.max(1, Number(searchParams.get("limit")) || 250));
 
   if (orderId) {
-    const order = await getOrder(orderId);
-    if (!order) return NextResponse.json({ message: "Order not found" }, { status: 404 });
-    if (!canViewOrder(session, order)) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
-    return NextResponse.json((await getOrderContext([order], true))[0]);
+    try {
+      const order = await getOrder(orderId);
+      if (!order) return NextResponse.json({ message: "Order not found" }, { status: 404 });
+      if (!canViewOrder(session, order)) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+      return NextResponse.json((await getOrderContext([order], true))[0]);
+    } catch (error) {
+      // Always answer with JSON so the app can show a clear message instead of a parse error.
+      console.error("[Orders] Failed to load order", orderId, error);
+      return NextResponse.json({ message: "Could not load the order. Please try again." }, { status: 500 });
+    }
   }
 
   const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
