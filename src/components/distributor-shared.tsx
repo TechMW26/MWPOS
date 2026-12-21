@@ -13,7 +13,20 @@ export type InboxOrder = {
   imageUrl: string | null;
   asmName: string | null;
   items: Array<{ name: string; sku: string; quantity: number }>;
+  placedBy?: { name: string; role: string | null } | null;
 };
+
+// Who placed the order, shown as a small coloured tag: ASM, C&F, or the distributor.
+export function SourceTag({ role, name }: { role?: string | null; name?: string | null }) {
+  const who = role === "ASM" ? { label: "ASM", tone: "bg-violet-100 text-violet-800" }
+    : role === "C_AND_F" ? { label: "C&F", tone: "bg-teal-100 text-teal-800" }
+    : role === "DISTRIBUTOR" ? { label: "You", tone: "bg-slate-100 text-slate-600" }
+    : role ? { label: "Admin", tone: "bg-slate-100 text-slate-600" } : null;
+  if (!who) return null;
+  return <span className={`inline-flex max-w-full items-center gap-1 truncate rounded-full px-2.5 py-0.5 text-xs font-bold ${who.tone}`}>
+    {who.label === "You" ? "Placed by you" : `From ${who.label}`}{who.label !== "You" && name ? <span className="truncate font-medium">· {name}</span> : null}
+  </span>;
+}
 
 // Whole rupees without ".00", e.g. 4200000 -> ₹42,000
 export function rupees(paise: number): string {

@@ -19,7 +19,7 @@ export async function GET() {
 
   const itemsByOrder = new Map(orders.map((order) => [order.id, Object.values((order as { items?: Record<string, OrderItem> }).items ?? {})]));
   const productIds = new Set(Array.from(itemsByOrder.values()).flat().map((item) => item.productId).filter(Boolean));
-  const asmIds = new Set(orders.map((order) => order.asmId).filter((id): id is string => Boolean(id)));
+  const asmIds = new Set(orders.flatMap((order) => [order.asmId, order.placedByUid]).filter((id): id is string => Boolean(id)));
 
   const [products, asms] = await Promise.all([
     Promise.all(Array.from(productIds, async (id) => (await adminDb.ref(`products/${id}`).get()).val() as Product | null)),
@@ -27,6 +27,7 @@ export async function GET() {
   ]);
   const imageByProduct = new Map(products.filter(Boolean).map((product) => [product!.id, product!.imageUrl ?? null]));
   const asmName = new Map(asms.filter(Boolean).map((user) => [user!.uid, user!.displayName]));
+  const userRole = new Map(asms.filter(Boolean).map((user) => [user!.uid, user!.role]));
 
   return NextResponse.json(orders.map((order) => {
     const items = itemsByOrder.get(order.id) ?? [];
@@ -40,6 +41,7 @@ export async function GET() {
       title: first ? `${first.productName}${items.length > 1 ? ` + ${items.length - 1} more` : ""}` : `Order #${order.id.slice(0, 8)}`,
       imageUrl: items.map((item) => imageByProduct.get(item.productId)).find(Boolean) ?? null,
       asmName: order.asmId ? asmName.get(order.asmId) ?? "ASM" : null,
+      placedBy: order.placedByUid ? { name: asmName.get(order.placedByUid) ?? "", role: userRole.get(order.placedByUid) ?? null } : null,
       items: items.map((item) => ({ name: item.productName, sku: item.sku, quantity: item.quantity })),
     };
   }), { headers: { "Cache-Control": "private, no-store" } });
