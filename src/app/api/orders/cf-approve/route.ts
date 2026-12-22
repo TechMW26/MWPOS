@@ -17,6 +17,7 @@ export async function POST(request: Request) {
     if (!order) return NextResponse.json({ message: "Order not found" }, { status: 404 });
     if (order.status !== "PENDING_CF_APPROVAL") return NextResponse.json({ message: "Order is not pending C&F approval" }, { status: 400 });
     if (session.role === "C_AND_F" && order.cfId !== session.uid) return NextResponse.json({ message: "This order is not assigned to your C&F account" }, { status: 403 });
+    if (session.role === "C_AND_F" && action === "APPROVE") return NextResponse.json({ message: "Forward this order to an Admin instead" }, { status: 400 });
 
     const result = action === "APPROVE"
       ? await approveOrder(orderId, session, notes || "Approved by C&F")

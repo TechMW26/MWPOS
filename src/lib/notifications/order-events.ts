@@ -6,10 +6,10 @@ import type { OrderStatus } from "@/types";
 
 const meaningful: Partial<Record<OrderStatus, string>> = {
   OTP_VERIFIED: "Distributor verified the order",
-  PENDING_CF_APPROVAL: "Order is ready for C&F approval",
-  CF_APPROVED: "Order approved by C&F",
+  PENDING_CF_APPROVAL: "Order accepted by distributor - now with C&F",
+  CF_APPROVED: "Order forwarded to company - being packed",
   CF_REJECTED: "Order rejected by C&F",
-  ALLOCATED: "Inventory allocated",
+  ALLOCATED: "Order approved by company - being packed",
   PACKED: "Order packed",
   SHIPPED: "Order shipped",
   DELIVERED: "Order delivered",
@@ -26,6 +26,8 @@ export async function notifyOrderParticipants(order: Order, status: OrderStatus,
   if (store?.ownerUid) recipients.set(store.ownerUid, `/storefront/orders/${order.id}`);
   if (order.asmId) recipients.set(order.asmId, `/asm/orders/${order.id}`);
   if (order.cfId) recipients.set(order.cfId, `/cf/orders/${order.id}`);
+  const forwardedTo = (order as Order & { forwardedToAdminId?: string | null }).forwardedToAdminId;
+  if (forwardedTo) recipients.set(forwardedTo, `/admin/orders/${order.id}`);
   recipients.delete(actorUid);
   const body = `${store?.name || "Distributor"} · Order #${order.id.slice(0, 8)} · ₹${((order.totalPaise || 0) / 100).toLocaleString("en-IN")}`;
   const now = new Date().toISOString();

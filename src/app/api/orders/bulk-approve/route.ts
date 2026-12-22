@@ -15,7 +15,7 @@ export async function POST(request: Request) {
       const order = await getOrder(orderId);
       if (!order) throw new Error("Order not found");
       if (order.status !== "PENDING_CF_APPROVAL") throw new Error("Order is not pending approval");
-      if (session.role === "C_AND_F" && order.cfId !== session.uid) throw new Error("Order is not assigned to your account");
+      if (session.role === "C_AND_F") throw new Error("Forward this order to an Admin instead");
       await approveOrder(orderId, session, typeof body?.notes === "string" ? body.notes.slice(0, 500) : "Bulk approved by C&F");
       results.push({ orderId, success: true });
     } catch (error) { results.push({ orderId, success: false, message: error instanceof Error ? error.message : "Approval failed" }); }

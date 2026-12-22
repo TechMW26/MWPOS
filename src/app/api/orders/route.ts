@@ -129,7 +129,11 @@ export async function POST(request: Request) {
     // Warehouse selection happens only at approval time. Loading every
     // distribution store here made the most common order action needlessly
     // depend on warehouse configuration and collection size.
-    const assignedCfId = session.role === "C_AND_F" ? session.uid : session.cfId;
+    // C&F no longer places orders for distributors: distributor orders come from ASMs or the distributor.
+    if (session.role === "C_AND_F") {
+      return NextResponse.json({ message: "C&F cannot place orders for distributors. Orders come from ASMs or distributors." }, { status: 403 });
+    }
+    const assignedCfId = session.cfId;
 
     // C&F orders now wait for the distributor to accept (like ASM orders);
     // /api/orders/distributor-decision approves them right after acceptance.
