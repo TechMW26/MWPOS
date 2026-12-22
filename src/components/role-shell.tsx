@@ -68,7 +68,7 @@ const configs: Record<string, RoleShellConfig> = {
   storefront: makeConfig("Distributor", [
     { href: "/storefront/dashboard", label: "Home", icon: HouseIcon },
     { href: "/storefront/marketplace", label: "Market", icon: ShoppingCartSimpleIcon },
-    { href: "/storefront/cart", label: "Cart", icon: BasketIcon },
+    { href: "/storefront/cart", label: "Create order", icon: BasketIcon },
     { href: "/storefront/orders", label: "Orders", icon: ReceiptIcon },
     { href: "/storefront/reports/khata", label: "Khata", icon: BookOpenTextIcon },
     { href: "/storefront/inventory", label: "Stock", icon: PackageIcon },

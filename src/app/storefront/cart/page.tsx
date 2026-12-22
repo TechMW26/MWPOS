@@ -1,7 +1,6 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { Marketplace } from "@/components/marketplace";
-
+// The old cart is replaced by the one-page "Create an order" flow (boxes, then checkout).
 export default function StorefrontCartPage() {
-  return <Marketplace role="DISTRIBUTOR" initialTab="cart" />;
+  redirect("/storefront/marketplace");
 }
