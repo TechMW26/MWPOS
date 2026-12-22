@@ -8,7 +8,7 @@ import { Box3D, buzz, MotionStyles, orderNumber, rupees, simpleStatus, SourceTag
 
 type TimelineEntry = { id: string; from: string | null; to: string; changedAt: string; notes?: string | null; actorName?: string };
 type TrackOrder = {
-  id: string; status: string; createdAt: string; totalPaise: number; paymentMode: string; notes: string | null;
+  id: string; status: string; createdAt: string; totalPaise: number; paymentMode: string; notes: string | null; asmId?: string | null;
   items?: Record<string, { productName: string; sku: string; quantity: number }>;
   timeline?: TimelineEntry[];
   context?: { distributor?: { name: string }; cf?: { name: string } | null; placedBy?: { name: string; role: string | null } | null };
@@ -18,9 +18,9 @@ const STEP_TEXT: Record<string, { label: string; icon: Icon }> = {
   DRAFT: { label: "Order created", icon: ShoppingBagIcon },
   PENDING_OTP: { label: "Sent to you for approval", icon: ShoppingBagIcon },
   OTP_VERIFIED: { label: "Accepted by you", icon: CheckCircleIcon },
-  PENDING_CF_APPROVAL: { label: "Order placed", icon: ShoppingBagIcon },
-  CF_APPROVED: { label: "Order approved", icon: ClipboardTextIcon },
-  ALLOCATED: { label: "Order processed", icon: ClipboardTextIcon },
+  PENDING_CF_APPROVAL: { label: "Sent to C&F", icon: ShoppingBagIcon },
+  CF_APPROVED: { label: "Forwarded to company", icon: ClipboardTextIcon },
+  ALLOCATED: { label: "Approved by company", icon: ClipboardTextIcon },
   PICKING: { label: "Being packed", icon: PackageIcon },
   PACKED: { label: "Packed", icon: PackageIcon },
   SHIPPED: { label: "Shipped", icon: TruckIcon },
@@ -33,7 +33,8 @@ const STEP_TEXT: Record<string, { label: string; icon: Icon }> = {
 function progressOf(status: string): number {
   if (status === "DELIVERED") return 1;
   if (status === "SHIPPED") return 0.55;
-  if (["CF_APPROVED", "ALLOCATED", "PICKING", "PACKED"].includes(status)) return 0.3;
+  if (status === "PACKED") return 0.4;
+  if (["CF_APPROVED", "ALLOCATED", "PICKING"].includes(status)) return 0.25;
   if (["CANCELLED", "REJECTED", "CF_REJECTED"].includes(status)) return 0;
   return 0.08;
 }
@@ -86,6 +87,23 @@ export function DistributorTrack({ orderId }: { orderId: string }) {
       await load();
     } catch (decideError) {
       setError(decideError instanceof Error ? decideError.message : "Could not update the order");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Orders without an ASM: the distributor confirms delivery (ASM orders are confirmed by the ASM).
+  async function confirmDelivery() {
+    setBusy(true);
+    try {
+      const response = await fetch("/api/orders/flow", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderId, action: "DELIVER" }) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data?.message || "Could not confirm delivery");
+      buzz([40, 60, 40]);
+      invalidateJson("/api/orders");
+      await load();
+    } catch (deliverError) {
+      setError(deliverError instanceof Error ? deliverError.message : "Could not confirm delivery");
     } finally {
       setBusy(false);
     }
@@ -147,6 +165,8 @@ export function DistributorTrack({ orderId }: { orderId: string }) {
       </div>}
     </section>
 
+    {order.status === "SHIPPED" && !order.asmId && <button type="button" disabled={busy} onClick={confirmDelivery} className="dx-press flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-700 text-lg font-bold text-white shadow-sm disabled:opacity-60">{busy && <CircleNotchIcon className="h-5 w-5 animate-spin" weight="bold" />}Goods received</button>}
+
     {order.status === "PENDING_OTP" && <div className="grid grid-cols-[2fr_3fr] gap-3">
       <button type="button" disabled={busy} onClick={() => (sure ? decide("CANCEL") : setSure(true))} className={`dx-press h-12 rounded-xl font-bold disabled:opacity-60 ${sure ? "bg-red-600 text-white" : "bg-red-50 text-red-700"}`}>{sure ? "Yes, cancel" : "Cancel Order"}</button>
       <button type="button" disabled={busy} onClick={() => decide("ACCEPT")} className="dx-press flex h-12 items-center justify-center gap-2 rounded-xl bg-emerald-700 text-lg font-bold text-white disabled:opacity-60">{busy && <CircleNotchIcon className="h-5 w-5 animate-spin" weight="bold" />}Accept Order</button>
@@ -157,7 +177,7 @@ export function DistributorTrack({ orderId }: { orderId: string }) {
       <ol className="rounded-3xl bg-white px-4 py-2 shadow-sm ring-1 ring-slate-200">
         {history.map((entry, index) => {
           const step = STEP_TEXT[entry.to] ?? { label: entry.to, icon: ClipboardTextIcon };
-          const label = entry.to === "SHIPPED" && order.context?.cf?.name ? `Shipped from ${order.context.cf.name}` : step.label;
+          const label = step.label;
           const latest = index === 0;
           const expanded = open === entry.id;
           return <li key={entry.id} className="relative flex gap-4 py-3">

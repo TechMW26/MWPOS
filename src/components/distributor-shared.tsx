@@ -54,7 +54,8 @@ export function simpleStatus(status: string): SimpleStatus {
   if (status === "CF_REJECTED") return { label: "Rejected by C&F", icon: XCircleIcon, tone: "bg-red-50 text-red-600", text: "text-red-600" };
   if (status === "DELIVERED") return { label: "Delivered", icon: CheckCircleIcon, tone: "bg-emerald-50 text-emerald-600", text: "text-emerald-600" };
   if (status === "SHIPPED") return { label: "In transit", icon: TruckIcon, tone: "bg-blue-50 text-blue-600", text: "text-blue-600" };
-  if (["CF_APPROVED", "ALLOCATED", "PICKING", "PACKED"].includes(status)) return { label: "Being packed", icon: PackageIcon, tone: "bg-indigo-50 text-indigo-600", text: "text-indigo-600" };
+  if (status === "PACKED") return { label: "Packed", icon: PackageIcon, tone: "bg-indigo-50 text-indigo-600", text: "text-indigo-600" };
+  if (["CF_APPROVED", "ALLOCATED", "PICKING"].includes(status)) return { label: "Being packed", icon: PackageIcon, tone: "bg-indigo-50 text-indigo-600", text: "text-indigo-600" };
   if (status === "PENDING_OTP") return { label: "Waiting for you", icon: HourglassMediumIcon, tone: "bg-amber-50 text-amber-600", text: "text-amber-600" };
   return { label: "Waiting for C&F", icon: ClockIcon, tone: "bg-amber-50 text-amber-600", text: "text-amber-600" };
 }

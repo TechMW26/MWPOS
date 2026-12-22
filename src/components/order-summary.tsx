@@ -12,6 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatCurrency } from '@/lib/utils';
 import { invalidateJson } from '@/lib/client/api-cache';
 import { ArrowLeft, CheckCircle2, Clock, Edit3, History, KeyRound, Loader2, Package, ReceiptText, ShieldCheck, UserRoundCheck, XCircle } from 'lucide-react';
+import { OrderFlowActions } from '@/components/order-flow-actions';
 
 const FirebaseOrderApproval = dynamic(
   () => import('@/components/firebase-order-approval').then((module) => module.FirebaseOrderApproval),
@@ -60,14 +61,14 @@ const statusCopy: Record<string, { label: string; description: string; nextStep:
     nextStep: 'C&F needs to approve or reject this order.',
   },
   CF_APPROVED: {
-    label: 'Approved by C&F',
-    description: 'The C&F has approved this order.',
-    nextStep: 'Inventory will be allocated for picking.',
+    label: 'Forwarded to company',
+    description: 'The C&F has forwarded this order to an Admin.',
+    nextStep: 'The Admin needs to approve the order.',
   },
   ALLOCATED: {
-    label: 'Stock allocated',
-    description: 'Inventory has been reserved for this order.',
-    nextStep: 'Warehouse team can start picking.',
+    label: 'Approved by company',
+    description: 'The Admin has approved this order and it is being packed.',
+    nextStep: 'The Admin marks it packed.',
   },
   PICKING: {
     label: 'Picking in progress',
@@ -77,12 +78,12 @@ const statusCopy: Record<string, { label: string; description: string; nextStep:
   PACKED: {
     label: 'Packed',
     description: 'The order has been packed.',
-    nextStep: 'Order is ready to be shipped.',
+    nextStep: 'The Admin marks it shipped.',
   },
   SHIPPED: {
     label: 'Shipped',
     description: 'The order has been shipped.',
-    nextStep: 'Mark delivered once the distributor receives it.',
+    nextStep: 'The ASM confirms delivery once the goods reach the distributor.',
   },
   DELIVERED: {
     label: 'Delivered',
@@ -253,13 +254,16 @@ export function OrderSummary({ orderId, backHref, role }: OrderSummaryProps) {
     ? order.timeline
     : Object.entries(order.statusHistory || {}).map(([id, change]: [string, any]) => ({ id, ...change })).sort((a, b) => Date.parse(a.changedAt) - Date.parse(b.changedAt));
   const editTimeline = Array.isArray(order.editTimeline) ? order.editTimeline : [];
-  const transitions = canManageOrder ? (allowedTransitions[order.status] || []).filter((item) => item !== 'CANCELLED') : [];
+  // Normal steps use the guided order flow below; only Superadmin keeps the raw status buttons.
+  const transitions = role === 'SUPERADMIN' ? (allowedTransitions[order.status] || []).filter((item) => item !== 'CANCELLED') : [];
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <Link href={backHref} className="inline-flex items-center gap-2 rounded-md py-2 text-sm font-medium hover:text-primary">
         <ArrowLeft className="h-4 w-4" />Back to orders
       </Link>
+
+      <OrderFlowActions orderId={orderId} status={order.status} onDone={loadOrder} />
 
       <Card>
         <CardHeader className="border-b">
