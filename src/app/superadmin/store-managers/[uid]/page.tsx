@@ -92,13 +92,13 @@ export default function AsmDetailPage() {
   }
 
   async function saveManager() {
-    await fetch('/api/users', {
+    const res = await fetch('/api/users', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         uid,
         email: null,
-        phone: `${editForm.phoneCode} ${editForm.phone}` || null,
+        phone: editForm.phone.trim().startsWith('+') ? editForm.phone.trim() : `${editForm.phoneCode} ${editForm.phone}`,
         displayName: editForm.displayName,
         role: editForm.role,
         approvalStatus: editForm.approvalStatus || undefined,
@@ -108,6 +108,7 @@ export default function AsmDetailPage() {
         isActive: editForm.isActive,
       }),
     });
+    if (!res.ok) { const d = await res.json().catch(() => ({})); window.alert(d.message || 'Save failed'); return; }
     setManager({ ...manager, ...editForm, email: null, approvalStatus: editForm.approvalStatus || null, districtId: editForm.districtId || null, cfId: editForm.cfId || null, avatarUrl: editForm.avatarUrl || null });
     setEditing(false);
   }

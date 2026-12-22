@@ -192,7 +192,7 @@ export async function createUser(input: {
     displayName: input.displayName.trim(),
     role: input.role as UserRole,
     districtId: input.districtId ?? null,
-    locations: input.locations ?? undefined,
+    ...(input.locations?.length ? { locations: input.locations } : {}),
     cfId: null,
     approvalStatus: input.role === "ASM"
       ? input.createdByRole === "ADMIN" || input.createdByRole === "SUPERADMIN" ? "APPROVED" : "PENDING"

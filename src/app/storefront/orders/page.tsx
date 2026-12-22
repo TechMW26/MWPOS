@@ -1,2 +1,5 @@
-import { OrderHistory } from "@/components/order-history";
-export default function StorefrontOrdersPage() { return <OrderHistory basePath="/storefront/orders" newOrderHref="/storefront/marketplace" />; }
+import { DistributorOrders } from "@/components/distributor-orders";
+
+export default function StorefrontOrdersPage() {
+  return <DistributorOrders />;
+}

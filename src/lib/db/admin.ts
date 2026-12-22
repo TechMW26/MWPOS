@@ -32,6 +32,18 @@ const readCache = new Map<string, { data: unknown; ts: number }>();
 const CACHE_TTL_MS = 3000;
 const MAX_CACHE_ENTRIES = 250;
 
+// Reads are safe to repeat: if the network drops for a moment, try the read once more.
+async function readFetch(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    console.warn("[RTDB] Read failed (network), retrying once:", (error as { cause?: { code?: string } }).cause?.code ?? error.message);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    return fetch(url, init);
+  }
+}
+
 function cacheKey(path: string, params: QueryParams): string {
   const qs = Object.entries(params).sort().map(([k, v]) => `${k}=${v}`).join("&");
   return qs ? `${path}?${qs}` : path;
@@ -162,7 +174,7 @@ class RtdbRef {
     const cached = getCached(key);
     if (cached !== undefined) return new RtdbSnapshot(cached);
 
-    const response = await fetch(buildUrl(this.path, params), { headers: await databaseHeaders() });
+    const response = await readFetch(buildUrl(this.path, params), { headers: await databaseHeaders() });
     if (response.status === 400 && this.orderChild) {
       return this.getFilteredWithoutIndex();
     }
@@ -182,7 +194,7 @@ class RtdbRef {
     const collection: Record<string, Record<string, unknown>> = cached !== undefined
       ? cached as Record<string, Record<string, unknown>>
       : await (async () => {
-          const response = await fetch(buildUrl(this.path), { headers: await databaseHeaders() });
+          const response = await readFetch(buildUrl(this.path), { headers: await databaseHeaders() });
           if (!response.ok) throw new Error(`RTDB read failed: ${response.status}`);
           const data = await response.json();
           setCache(key, data);
@@ -260,7 +272,7 @@ class RtdbRef {
   ): Promise<{ committed: boolean; snapshot: RtdbSnapshot }> {
     const url = buildUrl(this.path);
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      const readResponse = await fetch(url, { headers: await databaseHeaders({ "X-Firebase-ETag": "true" }) });
+      const readResponse = await readFetch(url, { headers: await databaseHeaders({ "X-Firebase-ETag": "true" }) });
       if (!readResponse.ok) throw new Error(`RTDB transaction read failed: ${readResponse.status}`);
       const current = await readResponse.json();
       const snapshot = new RtdbSnapshot(current);

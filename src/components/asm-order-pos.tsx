@@ -167,7 +167,7 @@ export function AsmOrderPos({ mode = "asm" }: { mode?: "asm" | "cf" }) {
     <div className="space-y-5 pb-24 md:pb-0">
       <Card>
         <CardContent className="grid gap-4 pt-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-center">
-          <div><Badge variant="outline" className="mb-2">{mode === "cf" ? "C&F direct order" : "ASM order desk"}</Badge><h1 className="text-xl font-semibold">Order for {selectedStore?.name || "distributor"}</h1><p className="mt-1 text-sm text-muted-foreground">{mode === "cf" ? "This order is approved directly and inventory is reserved immediately." : "The selected distributor will verify this order by OTP before C&F approval."}</p></div>
+          <div><Badge variant="outline" className="mb-2">{mode === "cf" ? "C&F direct order" : "ASM order desk"}</Badge><h1 className="text-xl font-semibold">Order for {selectedStore?.name || "distributor"}</h1><p className="mt-1 text-sm text-muted-foreground">{mode === "cf" ? "The distributor accepts this order in their app, then it is approved automatically." : "The selected distributor will verify this order by OTP before C&F approval."}</p></div>
           <label className="space-y-1.5"><span className="text-xs font-medium text-muted-foreground">Ordering for</span><select aria-label="Select distributor" value={selectedDistributor} onChange={(event) => chooseDistributor(event.target.value)} className="h-11 w-full rounded-md border bg-background px-3 text-sm font-medium">{data.stores.map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}</select></label>
         </CardContent>
       </Card>

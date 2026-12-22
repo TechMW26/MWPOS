@@ -1,3 +1,5 @@
-'use client';
-import { Marketplace } from '@/components/marketplace';
-export default function StorefrontMarketplace() { return <Marketplace role="DISTRIBUTOR" />; }
+import { DistributorBuy } from "@/components/distributor-buy";
+
+export default function StorefrontMarketplace() {
+  return <DistributorBuy />;
+}

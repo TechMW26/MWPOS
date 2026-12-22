@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
-import { getOrder, createOrder, approveOrder } from "@/lib/services/order-service";
+import { getOrder, createOrder } from "@/lib/services/order-service";
 import { createOrderSchema } from "@/lib/validation/schemas";
 import { v4 as uuidv4 } from "uuid";
 import { adminDb } from "@/lib/db/admin";
@@ -80,10 +80,16 @@ export async function GET(request: Request) {
   const limit = Math.min(500, Math.max(1, Number(searchParams.get("limit")) || 250));
 
   if (orderId) {
-    const order = await getOrder(orderId);
-    if (!order) return NextResponse.json({ message: "Order not found" }, { status: 404 });
-    if (!canViewOrder(session, order)) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
-    return NextResponse.json((await getOrderContext([order], true))[0]);
+    try {
+      const order = await getOrder(orderId);
+      if (!order) return NextResponse.json({ message: "Order not found" }, { status: 404 });
+      if (!canViewOrder(session, order)) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+      return NextResponse.json((await getOrderContext([order], true))[0]);
+    } catch (error) {
+      // Always answer with JSON so the app can show a clear message instead of a parse error.
+      console.error("[Orders] Failed to load order", orderId, error);
+      return NextResponse.json({ message: "Could not load the order. Please try again." }, { status: 500 });
+    }
   }
 
   const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
@@ -125,7 +131,9 @@ export async function POST(request: Request) {
     // depend on warehouse configuration and collection size.
     const assignedCfId = session.role === "C_AND_F" ? session.uid : session.cfId;
 
-    let order = await createOrder({
+    // C&F orders now wait for the distributor to accept (like ASM orders);
+    // /api/orders/distributor-decision approves them right after acceptance.
+    const order = await createOrder({
       ...parsed.data,
       distributorId,
       sourceStoreId: null,
@@ -133,10 +141,6 @@ export async function POST(request: Request) {
       assignedCfId,
       idempotencyKey: parsed.data.idempotencyKey || uuidv4(),
     }, session);
-
-    if (session.role === "C_AND_F") {
-      order = await approveOrder(order.orderId, session, "Directly placed and approved by C&F");
-    }
 
     return NextResponse.json(order, { status: 201 });
   } catch (error) {

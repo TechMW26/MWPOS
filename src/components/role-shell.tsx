@@ -68,14 +68,14 @@ const configs: Record<string, RoleShellConfig> = {
   storefront: makeConfig("Distributor", [
     { href: "/storefront/dashboard", label: "Home", icon: HouseIcon },
     { href: "/storefront/marketplace", label: "Market", icon: ShoppingCartSimpleIcon },
-    { href: "/storefront/cart", label: "Cart", icon: BasketIcon },
+    { href: "/storefront/cart", label: "Create order", icon: BasketIcon },
     { href: "/storefront/orders", label: "Orders", icon: ReceiptIcon },
     { href: "/storefront/reports/khata", label: "Khata", icon: BookOpenTextIcon },
     { href: "/storefront/inventory", label: "Stock", icon: PackageIcon },
     { href: "/storefront/pos", label: "POS", icon: BarcodeIcon },
     { href: "/storefront/profile", label: "Profile", icon: UserCircleIcon },
     { href: "/storefront/notifications", label: "Alerts", icon: BellSimpleIcon },
-  ], [0, 1, 2, 3, 8]),
+  ], [0, 1, 3, 8]),
   asm: makeConfig("ASM Portal", [
     { href: "/asm/dashboard", label: "Home", icon: HouseIcon },
     { href: "/asm/orders", label: "Orders", icon: ReceiptIcon },
