@@ -7,7 +7,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ConfirmDialog } from '@/components/ui/modal';
-import { Plus, Check, X, Trash2, Edit3 } from 'lucide-react';
+import { Plus, Check, X, Trash2, Edit3, Search } from 'lucide-react';
+import { distributorMatches } from '@/lib/client/distributor-search';
 import { PhoneInput } from '@/components/ui/phone-input';
 import { INDIAN_STATES, getDistrictsForState } from '@/lib/indian-districts';
 import { invalidateJson } from '@/lib/client/api-cache';
@@ -25,6 +26,15 @@ export default function DistributorsPage() {
   const [wardsLoading, setWardsLoading] = useState(false);
   const [asms, setAsms] = useState<Array<{ uid: string; displayName?: string; phone?: string }>>([]);
   const asmName = (uid?: string | null) => { const asm = asms.find((item) => item.uid === uid); return asm ? asm.displayName || asm.phone || 'ASM' : ''; };
+  const [search, setSearch] = useState('');
+  const shown = useMemo(() => distributors.filter((d) => distributorMatches(d, search, asmName(d.asmId))), [distributors, search, asms]);
+
+  // Edit form sits under a long list: bring it into view when it opens.
+  useEffect(() => {
+    if (!editing?.id) return;
+    const timer = window.setTimeout(() => document.getElementById('edit-distributor')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+    return () => window.clearTimeout(timer);
+  }, [editing?.id]);
 
   const districtsForState = useMemo(() => getDistrictsForState(form.state), [form.state]);
 
@@ -195,10 +205,15 @@ export default function DistributorsPage() {
       )}
 
       <Card>
-        <CardHeader><CardTitle>All Distributors ({distributors.length})</CardTitle></CardHeader>
+        <CardHeader><CardTitle>All Distributors ({search.trim() ? `${shown.length} of ${distributors.length}` : distributors.length})</CardTitle></CardHeader>
         <CardContent>
+          <div className="relative mb-4">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input className="pl-9" placeholder="Search by code (MWD-0733 or 733), name, city, phone or ASM" value={search} onChange={(e) => setSearch(e.target.value)} />
+          </div>
           <DataTable
-            data={distributors}
+            emptyMessage={search.trim() ? 'No distributor matches this search.' : 'No data found.'}
+            data={shown}
             columns={[
               { key: 'code', header: 'Code', render: (d) => <span className="font-mono text-xs">{d.code || '—'}</span> },
               { key: 'name', header: 'Name' },
@@ -232,7 +247,7 @@ export default function DistributorsPage() {
       </Card>
 
       {editing && (
-        <Card>
+        <Card id="edit-distributor" className="scroll-mt-24">
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle>Edit: {editing.name}{editing.code ? ` (${editing.code})` : ''}</CardTitle>
             <Button variant="ghost" size="sm" onClick={() => setEditing(null)}><X className="h-4 w-4" /></Button>
