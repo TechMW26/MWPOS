@@ -17,7 +17,7 @@ export async function GET(_request: Request, context: { params: Promise<{ storeI
     if (session.role === "ASM" && !asmCoversStore(session, store)) {
       return NextResponse.json({ message: "This distributor is not assigned to you" }, { status: 403 });
     }
-    return NextResponse.json(await getDistributorInsights(store), { headers: { "Cache-Control": "private, no-store" } });
+    return NextResponse.json(await getDistributorInsights(store, session.role === "ASM" ? session.uid : null), { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     return NextResponse.json({ message: error instanceof Error ? error.message : "Could not load distributor" }, { status: 500 });
   }
