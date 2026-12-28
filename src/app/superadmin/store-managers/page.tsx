@@ -13,6 +13,7 @@ import { useRealtimeList } from '@/lib/hooks/use-realtime-list';
 import { PhoneInput } from '@/components/ui/phone-input';
 import { INDIAN_STATES, getDistrictsForState } from '@/lib/indian-districts';
 import type { District, ASMLocation } from '@/types/models';
+import { createUserChecked, regionResultText, RegionTakeoverDialog, type RegionConflict } from '@/components/region-takeover';
 
 interface LocationRow {
   key: number; // React key
@@ -24,6 +25,9 @@ interface LocationRow {
 
 export default function AsmPage() {
   const [showAdd, setShowAdd] = useState(false);
+  // Region already has an ASM: hold the form data until Superadmin says Yes / No.
+  const [takeover, setTakeover] = useState<{ body: Record<string, unknown>; conflicts: RegionConflict[] } | null>(null);
+  const [takeoverBusy, setTakeoverBusy] = useState(false);
   const [addPhone, setAddPhone] = useState('');
   const [addPhoneCode, setAddPhoneCode] = useState('+91');
   const [addName, setAddName] = useState('');
@@ -118,27 +122,36 @@ export default function AsmPage() {
         ward: l.ward,
         districtId: `${l.state}|${l.district}|${l.ward}`,
       }));
-      const res = await fetch('/api/users', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          phone: `${addPhoneCode} ${addPhone}`,
-          displayName: addName || addPhone,
-          role: 'ASM',
-          districtId: asmLocations.length > 0 ? asmLocations[0]!.districtId : '',
-          locations: asmLocations,
-        }),
-      });
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.message || 'Failed');
-      }
-      setActionMsg('ASM created');
-      setShowAdd(false); setAddPhone(''); setAddPhoneCode('+91'); setAddName('');
-      setLocations([{ key: locationCounter, state: '', district: '', ward: '', districtId: '' }]);
-      setLocationCounter(c => c + 1);
-      setAreaCache({});
+      const body = {
+        phone: `${addPhoneCode} ${addPhone}`,
+        displayName: addName || addPhone,
+        role: 'ASM',
+        districtId: asmLocations.length > 0 ? asmLocations[0]!.districtId : '',
+        locations: asmLocations,
+      };
+      const result = await createUserChecked(body);
+      if (!result.ok) { setTakeover({ body, conflicts: result.conflicts }); return; }
+      finishAdd(result.user.region);
     } catch (e: any) { setActionMsg('Error: ' + (e.message || 'Failed')); }
     finally { setAdding(false); }
+  }
+
+  function finishAdd(region: Record<string, unknown> | null | undefined) {
+    setActionMsg(['ASM created', regionResultText('ASM', region)].filter(Boolean).join(' \u00B7 '));
+    setShowAdd(false); setAddPhone(''); setAddPhoneCode('+91'); setAddName('');
+    setLocations([{ key: locationCounter, state: '', district: '', ward: '', districtId: '' }]);
+    setLocationCounter(c => c + 1);
+    setAreaCache({});
+  }
+
+  async function confirmTakeover() {
+    if (!takeover) return;
+    setTakeoverBusy(true); setActionMsg('');
+    try {
+      const result = await createUserChecked(takeover.body, true);
+      if (result.ok) { setTakeover(null); finishAdd(result.user.region); }
+    } catch (e: any) { setTakeover(null); setActionMsg('Error: ' + (e.message || 'Failed')); }
+    finally { setTakeoverBusy(false); }
   }
 
   async function handleApproval(uid: string, status: string) {
@@ -168,6 +181,8 @@ export default function AsmPage() {
           <span>{actionMsg}</span><button onClick={() => setActionMsg('')} className="ml-auto"><X className="h-3 w-3" /></button>
         </div>
       )}
+
+      <RegionTakeoverDialog open={Boolean(takeover)} role="ASM" newName={addName || addPhone} conflicts={takeover?.conflicts ?? []} busy={takeoverBusy} onYes={confirmTakeover} onNo={() => setTakeover(null)} />
 
       <Modal open={showAdd} title="Add ASM (Area Sales Manager)" onClose={() => setShowAdd(false)}>
             <form onSubmit={handleAdd} className="space-y-5">

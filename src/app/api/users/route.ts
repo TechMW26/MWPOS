@@ -6,6 +6,7 @@ import { updateUserSchema } from "@/lib/validation/schemas";
 import { adminDb } from "@/lib/db/admin";
 import { normalizePhoneNumber } from "@/lib/auth/phone";
 import { getFirebaseAdminAuth } from "@/lib/firebase/admin-auth";
+import { autoLinkRegion, findRegionConflicts, regionKeysOf, takeOverRegions } from "@/lib/services/region-service";
 import type { User } from "@/types/models";
 
 export async function GET(request: Request) {
@@ -32,10 +33,20 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
-    const { email, phone, displayName, role, districtId, locations } = body;
+    const { email, phone, displayName, role, districtId, locations, takeover } = body;
 
     if (!phone) return NextResponse.json({ message: "Phone number required" }, { status: 400 });
     if (!role) return NextResponse.json({ message: "Role required" }, { status: 400 });
+
+    // One region = one ASM and one C&F. If someone already holds the region,
+    // ask first (409); with takeover=true the new person replaces them there.
+    const regionRole = role === "ASM" || role === "C_AND_F" ? role : null;
+    const conflicts = regionRole
+      ? await findRegionConflicts(regionRole, regionKeysOf({ districtId: districtId || null, locations: Array.isArray(locations) ? locations : undefined }))
+      : [];
+    if (conflicts.length && takeover !== true) {
+      return NextResponse.json({ code: "REGION_TAKEN", role, conflicts, message: "This region already has one. Confirm to replace." }, { status: 409 });
+    }
 
     const user = await createUser({
       email: email || null,
@@ -47,7 +58,20 @@ export async function POST(request: Request) {
       createdByRole: session.role,
     });
 
-    return NextResponse.json(user, { status: 201 });
+    let region: Record<string, unknown> | null = null;
+    if (regionRole) {
+      try {
+        // Link first (a new ASM picks up the region's C&F while the old ASM still
+        // shows it), then take the region over.
+        const link = await autoLinkRegion(user);
+        const moved = await takeOverRegions(user, conflicts, session);
+        region = { ...moved, ...link };
+      } catch (error) {
+        region = { warning: error instanceof Error ? error.message : "Region linking failed" };
+      }
+    }
+
+    return NextResponse.json({ ...user, region }, { status: 201 });
   } catch (error) {
     return NextResponse.json({ message: error instanceof Error ? error.message : "Failed to create user" }, { status: 500 });
   }
