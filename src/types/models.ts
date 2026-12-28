@@ -275,6 +275,11 @@ export interface Order {
   updatedAt: string;
   statusHistory: Record<string, OrderStatusChange>;
   items?: Record<string, OrderItem>;
+  // C&F can pause an order (with a reason) while it waits with them.
+  pausedAt?: string | null;
+  pauseReason?: string | null;
+  pausedBy?: string | null;
+  pausedByName?: string | null;
 }
 
 // ─── Khata Ledger Entry ─────────────────────────────────────

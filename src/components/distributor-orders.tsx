@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { CaretRightIcon, CircleNotchIcon, PackageIcon, PlusIcon } from "@phosphor-icons/react";
 import { invalidateJson } from "@/lib/client/api-cache";
-import { buzz, MotionStyles, orderNumber, rupees, simpleStatus, SourceTag, timeAgo, type InboxOrder } from "@/components/distributor-shared";
+import { buzz, MotionStyles, orderNumber, orderStatus, rupees, SourceTag, timeAgo, type InboxOrder } from "@/components/distributor-shared";
 
 const DONE = ["DELIVERED", "CANCELLED", "REJECTED", "CF_REJECTED"];
 type Tab = "active" | "delivered" | "cancelled" | "all";
@@ -93,7 +93,7 @@ export function DistributorOrders() {
 
     <div className="space-y-3">
       {shown.map((order, index) => {
-        const status = simpleStatus(order.status);
+        const status = orderStatus(order.status, order.pauseReason);
         const units = order.items.reduce((sum, item) => sum + item.quantity, 0);
         const waiting = order.status === "PENDING_OTP";
         return <div key={order.id} className={`dx-rise rounded-3xl bg-white p-4 shadow-sm ring-1 ${waiting ? "ring-2 ring-amber-300" : "ring-slate-200"}`} style={{ animationDelay: `${Math.min(index, 8) * 40}ms` }}>
@@ -106,6 +106,7 @@ export function DistributorOrders() {
             </span>
             <span className="mt-0.5 block truncate text-sm text-slate-500">{orderNumber(order.id)} · {units} units · {timeAgo(order.createdAt)}</span>
             <span className="mt-1 flex flex-wrap items-center gap-2"><span className={`text-sm font-bold ${status.text}`}>{status.label}</span><SourceTag role={order.placedBy?.role} name={order.placedBy?.name} /></span>
+            {order.pauseReason && <span className="mt-1 block rounded-lg bg-amber-50 px-2 py-1 text-sm font-semibold text-amber-800">Reason: {order.pauseReason}</span>}
           </span>
           <CaretRightIcon className="h-5 w-5 shrink-0 text-slate-300" weight="bold" />
         </Link>

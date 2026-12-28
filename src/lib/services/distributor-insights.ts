@@ -28,6 +28,7 @@ export type InsightOrder = {
   createdAt: string;
   totalPaise: number;
   paymentMode: string | null;
+  pauseReason: string | null;
   source: { role: string | null; name: string | null };
   boxes: number;
   loose: number;
@@ -117,6 +118,7 @@ export async function getDistributorInsights(store: Store, onlyForAsmUid?: strin
       createdAt: order.createdAt,
       totalPaise: Number(order.totalPaise) || 0,
       paymentMode: order.paymentMode ?? null,
+      pauseReason: order.pausedAt ? order.pauseReason || "Paused" : null,
       source: { role: placer?.role ?? null, name: placer?.displayName ?? null },
       boxes: items.reduce((sum, item) => sum + item.boxes, 0),
       loose: items.reduce((sum, item) => sum + item.loose, 0),

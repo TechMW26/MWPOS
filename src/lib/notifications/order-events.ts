@@ -111,3 +111,41 @@ export async function notifyAsmsOfSelfOrder(input: {
     return 0;
   }
 }
+
+// --- C&F paused / resumed an order: tell the distributor, its ASM and every Admin ---
+export async function notifyOrderPause(order: Order, paused: boolean, reason: string, actorUid: string): Promise<void> {
+  const store = (await adminDb.ref(`stores/${order.distributorId}`).get()).val() as Store | null;
+  const recipients = new Map<string, string>();
+  if (store?.ownerUid) recipients.set(store.ownerUid, `/storefront/orders/${order.id}`);
+  if (order.asmId) recipients.set(order.asmId, `/asm/orders/${order.id}`);
+  const { listUsers } = await import("@/lib/services/user-service");
+  const admins = await listUsers({ role: "ADMIN" }).catch(() => [] as User[]);
+  for (const admin of admins) if (admin.isActive !== false) recipients.set(admin.uid, `/admin/orders/${order.id}`);
+  recipients.delete(actorUid);
+
+  const title = paused ? "Order paused by C&F" : "Order resumed by C&F";
+  const body = paused
+    ? `${store?.name || "Distributor"} \u00B7 #${order.id.slice(0, 8)} \u00B7 Reason: ${reason}`
+    : `${store?.name || "Distributor"} \u00B7 #${order.id.slice(0, 8)} \u00B7 Order is moving again`;
+  const now = new Date().toISOString();
+
+  await Promise.all(Array.from(recipients).map(async ([uid, link]) => {
+    try {
+      const id = uuidv4();
+      await adminDb.ref(`notifications/${uid}/${id}`).set({ id, uid, title, body, type: paused ? "WARNING" : "INFO", read: false, link, createdAt: now });
+      const user = (await adminDb.ref(`users/${uid}`).get()).val() as (User & { fcmTokens?: Record<string, { token?: string }> }) | null;
+      const tokens = Array.from(new Set(Object.values(user?.fcmTokens || {}).map((entry) => entry?.token).filter((token): token is string => Boolean(token)))).slice(0, 500);
+      if (!tokens.length) return;
+      const tag = `order-pause-${order.id}`;
+      await getFirebaseAdminMessaging().sendEachForMulticast({
+        tokens,
+        notification: { title, body },
+        data: { orderId: order.id, click_action: link, type: paused ? "ORDER_PAUSED" : "ORDER_RESUMED", tag },
+        android: { priority: "high", notification: { sound: "default", tag } },
+        webpush: { headers: { Urgency: "high" }, notification: { tag, renotify: true }, fcmOptions: { link } },
+      });
+    } catch (error) {
+      console.error("[Order] pause notification failed for", uid, error instanceof Error ? error.message : error);
+    }
+  }));
+}

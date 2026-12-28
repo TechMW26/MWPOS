@@ -4,11 +4,12 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeftIcon, CaretDownIcon, CheckCircleIcon, CircleNotchIcon, ClipboardTextIcon, HeadsetIcon, PackageIcon, ShoppingBagIcon, TruckIcon, XCircleIcon, type Icon } from "@phosphor-icons/react";
 import { invalidateJson } from "@/lib/client/api-cache";
-import { Box3D, buzz, MotionStyles, orderNumber, rupees, simpleStatus, SourceTag } from "@/components/distributor-shared";
+import { Box3D, buzz, MotionStyles, orderNumber, orderStatus, rupees, SourceTag } from "@/components/distributor-shared";
 
 type TimelineEntry = { id: string; from: string | null; to: string; changedAt: string; notes?: string | null; actorName?: string };
 type TrackOrder = {
   id: string; status: string; createdAt: string; totalPaise: number; paymentMode: string; notes: string | null; asmId?: string | null;
+  pausedAt?: string | null; pauseReason?: string | null; pausedByName?: string | null;
   items?: Record<string, { productName: string; sku: string; quantity: number }>;
   timeline?: TimelineEntry[];
   context?: { distributor?: { name: string }; cf?: { name: string } | null; placedBy?: { name: string; role: string | null } | null };
@@ -120,7 +121,8 @@ export function DistributorTrack({ orderId }: { orderId: string }) {
     </div>;
   }
 
-  const status = simpleStatus(order.status);
+  const pauseReason = order.pausedAt ? order.pauseReason || "Paused" : null;
+  const status = orderStatus(order.status, pauseReason);
   const cancelled = ["CANCELLED", "REJECTED", "CF_REJECTED"].includes(order.status);
   const progress = moved ? progressOf(order.status) : 0;
   const delivered = order.status === "DELIVERED";
@@ -143,6 +145,11 @@ export function DistributorTrack({ orderId }: { orderId: string }) {
         <div className="pr-4"><p className="text-slate-500">Status</p><p key={status.label} className={`dx-pop mt-1 flex items-center gap-2 text-2xl font-black ${status.text}`}>{moving && <span className="relative flex h-2.5 w-2.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-blue-400 opacity-75" /><span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-blue-600" /></span>}{status.label}</p></div>
         <div className="pl-4"><p className="text-slate-500">Ordered on</p><p className="mt-1 text-2xl font-black text-slate-900">{day(order.createdAt)}</p></div>
       </div>
+      {pauseReason && <div className="mt-4 rounded-2xl border-2 border-amber-300 bg-amber-50 p-3">
+        <p className="font-bold text-amber-900">Your order is paused by C&amp;F</p>
+        <p className="mt-0.5 text-sm font-semibold text-amber-800">Reason: {pauseReason}</p>
+        <p className="mt-1 text-xs text-amber-700">Please sort this out with your C&amp;F or ASM. The order moves ahead once they resume it.</p>
+      </div>}
       {order.context?.placedBy?.role && <div className="mt-4 flex items-center gap-2 border-t border-slate-100 pt-3 text-sm text-slate-500">Order source <SourceTag role={order.context.placedBy.role} name={order.context.placedBy.name} /></div>}
       {!cancelled && <div className="mt-8 px-3">
         <div className="relative h-16">
