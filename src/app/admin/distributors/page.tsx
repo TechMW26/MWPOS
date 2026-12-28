@@ -33,6 +33,7 @@ export default function AdminDistributorsPage() {
               <div className="flex items-start justify-between">
                 <div>
                   <h3 className="font-semibold">{d.name}</h3>
+                  {d.code && <p className="font-mono text-xs text-muted-foreground">{d.code}</p>}
                   <p className="text-sm text-muted-foreground">{d.city}, {d.state}</p>
                   <p className="text-sm">{d.phone}</p>
                   {d.email && <p className="text-sm text-muted-foreground">{d.email}</p>}

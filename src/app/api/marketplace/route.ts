@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
-import { territoryIds, territoryMatchesResource } from "@/lib/auth/authorization";
+import { asmCoversStore } from "@/lib/auth/authorization";
 import { adminDb } from "@/lib/db/admin";
-import { listStores, listStoresByDistricts, listStoresByIds } from "@/lib/services/store-service";
+import { listStores, listStoresByIds, listStoresForAsms } from "@/lib/services/store-service";
 import type { Product, ProductSku, SessionData, Store, User } from "@/types/models";
 
 async function marketplaceStores(
@@ -17,14 +17,14 @@ async function marketplaceStores(
     );
   }
   if (session.role === "ASM") {
-    return listStoresByDistricts(territoryIds(session), storeType);
+    return listStoresForAsms([session], storeType);
   }
   if (session.role === "C_AND_F") {
     if (mine) return listStoresByIds(session.storeIds, storeType);
     const asmsSnap = await adminDb.ref("users").orderByChild("cfId").equalTo(session.uid).get();
     const asms = Object.values((asmsSnap.val() as Record<string, User> | null) ?? {})
       .filter((user) => user.role === "ASM" && user.isActive && user.approvalStatus === "APPROVED");
-    return listStoresByDistricts(asms.flatMap((asm) => territoryIds(asm)), storeType);
+    return listStoresForAsms(asms, storeType);
   }
   return listStores(storeType);
 }
@@ -46,7 +46,7 @@ export async function GET(request: Request) {
   const visibleStores = stores.filter((store) => {
     if (!store.isActive || store.approvalStatus !== "APPROVED") return false;
     if (mine) return store.ownerUid === session.uid || session.storeIds.includes(store.id) || session.distributorIds.includes(store.id);
-    if (session.role === "ASM") return territoryMatchesResource(session, store.districtId);
+    if (session.role === "ASM") return asmCoversStore(session, store);
     return true;
   });
 

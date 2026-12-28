@@ -36,6 +36,16 @@ export function territoryMatchesResource(
   return territoryIds(owner).some((districtId) => districtMatchesTerritory(districtId, resourceId));
 }
 
+// ASM <-> distributor: a direct assignment (store.asmId) wins; an unassigned
+// store still follows the ASM's district, so nothing existing breaks.
+export function asmCoversStore(
+  asm: Pick<SessionData, "uid" | "districtId" | "locations">,
+  store: { asmId?: string | null; districtId?: string | null }
+): boolean {
+  if (store.asmId) return store.asmId === asm.uid;
+  return territoryMatchesResource(asm, store.districtId);
+}
+
 export function districtMatchesTerritory(assignedId: string | null | undefined, resourceId: string | null | undefined): boolean {
   if (!assignedId || !resourceId) return false;
   if (assignedId === resourceId) return true;

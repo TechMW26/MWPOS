@@ -8,7 +8,8 @@ import { writeAuditLog } from "./audit-service";
 import { findOrCreateCustomerOwner } from "./user-service";
 import type { Store, SessionData, UserDistributorMembership } from "@/types/models";
 import type { StoreType } from "@/types";
-import { districtTerritoryKey } from "@/lib/auth/authorization";
+import { asmCoversStore, districtTerritoryKey } from "@/lib/auth/authorization";
+import { nextDistributorCode } from "./distributor-code";
 
 interface CreateStoreInput {
   name: string;
@@ -48,6 +49,8 @@ export async function createStore(input: CreateStoreInput, session: SessionData)
     type: input.type,
     districtId: input.districtId ?? null,
     territoryKey: districtTerritoryKey(input.districtId),
+    code: input.type === "DISTRIBUTOR" ? await nextDistributorCode() : null,
+    asmId: null,
     ownerUid: owner?.uid ?? null,
     managerUid: null,
     logoUrl: input.logoUrl ?? null,
@@ -133,6 +136,16 @@ export async function listStoresByIds(ids: string[], type?: StoreType): Promise<
     return snapshot.exists() ? snapshot.val() as Store : null;
   }))).filter((store): store is Store => Boolean(store));
   return type ? stores.filter((store) => store.type === type) : stores;
+}
+
+// Stores the given ASMs cover: assigned to them, or unassigned and in their district.
+export async function listStoresForAsms(
+  asms: Array<Pick<SessionData, "uid" | "districtId" | "locations">>,
+  type?: StoreType
+): Promise<Store[]> {
+  if (!asms.length) return [];
+  const stores = await listStores(type);
+  return stores.filter((store) => asms.some((asm) => asmCoversStore(asm, store)));
 }
 
 export async function listStoresByDistricts(

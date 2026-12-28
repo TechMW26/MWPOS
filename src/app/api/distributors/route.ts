@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
-import { districtMatchesTerritory, requireRole, territoryIds } from "@/lib/auth/authorization";
+import { districtMatchesTerritory, requireRole } from "@/lib/auth/authorization";
 import { adminDb } from "@/lib/db/admin";
-import { listStores, listStoresByDistricts, listStoresByIds } from "@/lib/services/store-service";
+import { listStores, listStoresByIds, listStoresForAsms } from "@/lib/services/store-service";
 import type { Distributor, User } from "@/types/models";
 
 export async function GET(request: Request) {
@@ -12,7 +12,7 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const requestedDistrictId = searchParams.get("districtId");
   const asmUid = searchParams.get("asmUid");
-  let asm: Pick<User, "districtId" | "locations"> | null = session.role === "ASM" ? session : null;
+  let asm: Pick<User, "uid" | "districtId" | "locations"> | null = session.role === "ASM" ? session : null;
 
   if (asmUid) {
     requireRole(session, "ADMIN", "SUPERADMIN");
@@ -25,7 +25,7 @@ export async function GET(request: Request) {
 
   let distributors: Distributor[];
   if (asm) {
-    distributors = await listStoresByDistricts(territoryIds(asm), "DISTRIBUTOR") as Distributor[];
+    distributors = await listStoresForAsms([asm], "DISTRIBUTOR") as Distributor[];
   } else if (session.role === "DISTRIBUTOR") {
     const ids = session.distributorIds.length ? session.distributorIds : session.storeIds;
     distributors = await listStoresByIds(ids, "DISTRIBUTOR") as Distributor[];
@@ -41,7 +41,7 @@ export async function GET(request: Request) {
         .map((order) => order.distributorId)
     ));
     const [territoryStores, orderedStores] = await Promise.all([
-      listStoresByDistricts(asms.flatMap((user) => territoryIds(user)), "DISTRIBUTOR"),
+      listStoresForAsms(asms, "DISTRIBUTOR"),
       listStoresByIds(orderDistributorIds, "DISTRIBUTOR"),
     ]);
     distributors = Array.from(new Map([...territoryStores, ...orderedStores].map((store) => [store.id, store])).values()) as Distributor[];

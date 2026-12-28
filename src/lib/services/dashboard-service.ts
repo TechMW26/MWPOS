@@ -2,9 +2,9 @@ import { adminDb } from "@/lib/db/admin";
 import type { AuditLog, InventoryBalance, Order, SessionData, Store, User } from "@/types/models";
 import type { OrderStatus } from "@/types";
 import type { DashboardActivityRow, DashboardPerformanceRow, DashboardResponse } from "@/types/dashboard";
-import { territoryIds, territoryMatchesResource } from "@/lib/auth/authorization";
+import { asmCoversStore } from "@/lib/auth/authorization";
 import { queryOrdersForSession } from "@/lib/orders/query";
-import { listStores, listStoresByDistricts, listStoresByIds } from "@/lib/services/store-service";
+import { listStores, listStoresByIds, listStoresForAsms } from "@/lib/services/store-service";
 
 export interface DashboardFilters {
   days: number;
@@ -77,10 +77,10 @@ function scopedStores(session: SessionData, stores: Store[], orders: Order[], as
     return stores.filter((store) => ids.includes(store.id));
   }
   if (session.role === "ASM") {
-    return stores.filter((store) => orderDistributorIds.has(store.id) || territoryMatchesResource(session, store.districtId));
+    return stores.filter((store) => orderDistributorIds.has(store.id) || asmCoversStore(session, store));
   }
   return stores.filter((store) => orderDistributorIds.has(store.id) || (
-    store.type === "DISTRIBUTOR" && asms.some((asm) => territoryMatchesResource(asm, store.districtId))
+    store.type === "DISTRIBUTOR" && asms.some((asm) => asmCoversStore(asm, store))
   ));
 }
 
@@ -156,10 +156,10 @@ async function loadDashboardStores(session: SessionData, users: User[]): Promise
   if (session.role === "DISTRIBUTOR") {
     return listStoresByIds(session.distributorIds.length ? session.distributorIds : session.storeIds);
   }
-  if (session.role === "ASM") return listStoresByDistricts(territoryIds(session));
+  if (session.role === "ASM") return listStoresForAsms([session]);
   const asms = users.filter((user) => user.role === "ASM" && user.cfId === session.uid);
   const [territoryStores, ownedStores] = await Promise.all([
-    listStoresByDistricts(asms.flatMap((asm) => territoryIds(asm))),
+    listStoresForAsms(asms),
     listStoresByIds(session.storeIds),
   ]);
   return uniqueBy([...territoryStores, ...ownedStores], (store) => store.id);

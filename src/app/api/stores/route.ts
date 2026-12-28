@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
-import { requireRole, territoryIds, territoryMatchesResource } from "@/lib/auth/authorization";
-import { listStores, listStoresByDistricts, listStoresByIds, createStore, updateStore } from "@/lib/services/store-service";
+import { asmCoversStore, requireRole, territoryMatchesResource } from "@/lib/auth/authorization";
+import { listStores, listStoresByIds, listStoresForAsms, createStore, updateStore } from "@/lib/services/store-service";
 import { createStoreSchema } from "@/lib/validation/schemas";
 import { adminDb } from "@/lib/db/admin";
 import type { User, UserDistributorMembership } from "@/types/models";
@@ -18,16 +18,16 @@ export async function GET(request: Request) {
   let stores = session.role === "DISTRIBUTOR"
     ? await listStoresByIds(session.distributorIds.length ? session.distributorIds : session.storeIds, type ?? undefined)
     : session.role === "ASM"
-      ? await listStoresByDistricts(territoryIds(session), type ?? undefined)
+      ? await listStoresForAsms([session], type ?? undefined)
       : session.role === "C_AND_F" ? [] : await listStores(type ?? undefined);
   if (session.role === "ASM") {
-    stores = stores.filter((store) => territoryMatchesResource(session, store.districtId));
+    stores = stores.filter((store) => asmCoversStore(session, store));
   } else if (session.role === "C_AND_F") {
     const usersSnap = await adminDb.ref("users").orderByChild("cfId").equalTo(session.uid).get();
     const users = (usersSnap.val() as Record<string, User> | null) || {};
     const asms = Object.values(users).filter((user) => user.role === "ASM" && user.cfId === session.uid);
     const [territoryStores, ownedStores] = await Promise.all([
-      listStoresByDistricts(asms.flatMap((asm) => territoryIds(asm)), type ?? undefined),
+      listStoresForAsms(asms, type ?? undefined),
       listStoresByIds(session.storeIds, type ?? undefined),
     ]);
     stores = Array.from(new Map([...territoryStores, ...ownedStores].map((store) => [store.id, store])).values());
