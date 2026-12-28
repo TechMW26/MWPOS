@@ -11,7 +11,7 @@ import type { SessionData } from "@/types/models";
 import { writeAuditLog } from "./audit-service";
 import { sendOrderApprovalNotification } from "@/lib/notifications/order-notification";
 import { notifyOrderParticipants } from "@/lib/notifications/order-events";
-import { territoryMatchesResource } from "@/lib/auth/authorization";
+import { asmCoversStore } from "@/lib/auth/authorization";
 import { validateOrderTransition } from "@/lib/orders/workflow";
 
 interface CreateOrderInput {
@@ -116,12 +116,18 @@ async function getSkuPricingMap(skuIds: string[]): Promise<Map<string, SkuPricin
 }
 
 async function getCfIdForDistributor(distributor: Distributor): Promise<string | null> {
+  // A directly assigned ASM decides the C&F.
+  const assignedAsmId = (distributor as Distributor & { asmId?: string | null }).asmId;
+  if (assignedAsmId) {
+    const assigned = (await adminDb.ref(`users/${assignedAsmId}`).get()).val() as User | null;
+    if (assigned?.cfId) return assigned.cfId;
+  }
   if (!distributor.districtId) return null;
   const snap = await adminDb.ref("users").orderByChild("role").equalTo("ASM").once("value");
   if (!snap.exists()) return null;
   const users = Object.values(snap.val() as Record<string, User>);
   const matchingCfIds = Array.from(new Set(users
-    .filter((user) => user.isActive && user.approvalStatus === "APPROVED" && territoryMatchesResource(user, distributor.districtId))
+    .filter((user) => user.isActive && user.approvalStatus === "APPROVED" && asmCoversStore(user, distributor))
     .map((user) => user.cfId)
     .filter((cfId): cfId is string => Boolean(cfId))));
   if (matchingCfIds.length > 1) throw new Error("Multiple C&F accounts match this distributor territory; assign one explicitly");
@@ -183,8 +189,8 @@ export async function createOrder(input: CreateOrderInput, session: SessionData)
     throw new Error("Distributor is not active and approved for ordering");
   }
 
-  if (session.role === "ASM" && !territoryMatchesResource(session, distributor.districtId)) {
-    throw new Error("Distributor is not in your assigned district");
+  if (session.role === "ASM" && !asmCoversStore(session, distributor)) {
+    throw new Error("This distributor is not assigned to you");
   }
   if (session.role === "DISTRIBUTOR" && !session.distributorIds.includes(input.distributorId) && !session.storeIds.includes(input.distributorId)) {
     throw new Error("Distributor is not linked to your account");
@@ -193,7 +199,7 @@ export async function createOrder(input: CreateOrderInput, session: SessionData)
     const asmsSnap = await adminDb.ref("users").orderByChild("role").equalTo("ASM").get();
     const asms = Object.values((asmsSnap.val() as Record<string, User> | null) || {});
     const assignedAsms = asms.filter((asm) => asm.cfId === session.uid && asm.isActive && asm.approvalStatus === "APPROVED");
-    if (!distributor.districtId || !assignedAsms.some((asm) => territoryMatchesResource(asm, distributor.districtId))) {
+    if (!assignedAsms.some((asm) => asmCoversStore(asm, distributor))) {
       throw new Error("Distributor is not assigned to your C&F account");
     }
   }

@@ -71,6 +71,8 @@ export interface Distributor {
   id: string;
   name: string;
   districtId: string;
+  code?: string | null;
+  asmId?: string | null;
   ownerUid: string | null;
   logoUrl: string | null;
   address: string;
@@ -94,6 +96,10 @@ export interface Store {
   type: StoreType;
   districtId?: string | null;
   territoryKey?: string | null;
+  // Short unique distributor code shown to people, e.g. MWD-0001
+  code?: string | null;
+  // ASM this distributor is assigned to (null = follows the district)
+  asmId?: string | null;
   ownerUid: string | null;
   managerUid: string | null;
   logoUrl: string | null;

@@ -23,6 +23,8 @@ export default function DistributorsPage() {
   const [form, setForm] = useState({ name:'', state:'', district:'', city:'', ward:'', address:'', pincode:'', phone:'', phoneCode:'+91', gstin:'', ownerName:'', ownerPhone:'', ownerPhoneCode:'+91' });
   const [wardOptions, setWardOptions] = useState<string[]>([]);
   const [wardsLoading, setWardsLoading] = useState(false);
+  const [asms, setAsms] = useState<Array<{ uid: string; displayName?: string; phone?: string }>>([]);
+  const asmName = (uid?: string | null) => { const asm = asms.find((item) => item.uid === uid); return asm ? asm.displayName || asm.phone || 'ASM' : ''; };
 
   const districtsForState = useMemo(() => getDistrictsForState(form.state), [form.state]);
 
@@ -45,7 +47,7 @@ export default function DistributorsPage() {
       setDistributors(Array.isArray(data) ? data : []);
     } catch(e){} finally { setLoading(false); }
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); fetch('/api/users?role=ASM').then((r) => r.json()).then((d) => setAsms(Array.isArray(d) ? d : [])).catch(() => {}); }, []);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -100,7 +102,12 @@ export default function DistributorsPage() {
         isActive: editing.isActive,
       }),
     });
-    invalidateJson('/api/stores'); invalidateJson('/api/marketplace'); invalidateJson('/api/dashboard');
+    // ASM assignment is saved separately (it changes who can see this distributor).
+    const before = distributors.find((item) => item.id === editing.id);
+    if ((before?.asmId || null) !== (editing.asmId || null)) {
+      await fetch('/api/stores/asm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ storeId: editing.id, asmId: editing.asmId || null }) });
+    }
+    invalidateJson('/api/stores'); invalidateJson('/api/marketplace'); invalidateJson('/api/dashboard'); invalidateJson('/api/distributors');
     setEditing(null); load();
   }
 
@@ -193,7 +200,9 @@ export default function DistributorsPage() {
           <DataTable
             data={distributors}
             columns={[
+              { key: 'code', header: 'Code', render: (d) => <span className="font-mono text-xs">{d.code || '—'}</span> },
               { key: 'name', header: 'Name' },
+              { key: 'asmId', header: 'ASM', render: (d) => <span className="text-sm">{d.asmId ? asmName(d.asmId) : <span className="text-muted-foreground">By district</span>}</span> },
               { key: 'districtId', header: 'District', render: (d) => {
                 const parts = (d.districtId || '').split('|');
                 return <span className="text-sm">{parts[1] || parts[0] || d.districtId}</span>;
@@ -225,7 +234,7 @@ export default function DistributorsPage() {
       {editing && (
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle>Edit: {editing.name}</CardTitle>
+            <CardTitle>Edit: {editing.name}{editing.code ? ` (${editing.code})` : ''}</CardTitle>
             <Button variant="ghost" size="sm" onClick={() => setEditing(null)}><X className="h-4 w-4" /></Button>
           </CardHeader>
           <CardContent>
@@ -257,6 +266,13 @@ export default function DistributorsPage() {
               <div>
                 <label className="text-sm font-medium block mb-1">Address</label>
                 <Input value={editing.address || ''} onChange={e => setEditing({ ...editing, address: e.target.value })} />
+              </div>
+              <div>
+                <label className="text-sm font-medium block mb-1">ASM</label>
+                <select className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={editing.asmId || ''} onChange={e => setEditing({ ...editing, asmId: e.target.value || null })}>
+                  <option value="">No ASM (follows district)</option>
+                  {asms.map((asm) => <option key={asm.uid} value={asm.uid}>{asm.displayName || asm.phone}</option>)}
+                </select>
               </div>
               <div className="flex items-center gap-2">
                 <label className="text-sm font-medium">Active</label>

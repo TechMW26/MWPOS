@@ -13,6 +13,7 @@ import { ArrowLeft, Store, TrendingUp, ClipboardList, DollarSign, Edit3, Target,
 import Link from 'next/link';
 import { formatCurrency } from '@/lib/utils';
 import { PhoneInput } from '@/components/ui/phone-input';
+import { AsmDistributorAssign } from '@/components/asm-distributor-assign';
 
 export default function AsmDetailPage() {
   const { uid } = useParams<{ uid: string }>();
@@ -237,17 +238,21 @@ export default function AsmDetailPage() {
         </CardContent>
       </Card>
 
-      {/* Automatic territory distributors */}
+      {/* Direct ASM -> distributor assignment */}
+      <AsmDistributorAssign asmUid={uid} onChanged={() => { fetch(`/api/distributors?asmUid=${encodeURIComponent(uid)}`, { cache: 'no-store' }).then((r) => r.json()).then((d) => setStores(Array.isArray(d) ? d : [])).catch(() => {}); }} />
+
+      {/* What this ASM can see */}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2"><Store className="h-4 w-4" />Territory Distributors ({stores.length})</CardTitle>
-          <p className="text-sm text-muted-foreground">Automatically populated from matching ASM districts and wards.</p>
+          <CardTitle className="flex items-center gap-2"><Store className="h-4 w-4" />Distributors this ASM can see ({stores.length})</CardTitle>
+          <p className="text-sm text-muted-foreground">Assigned above, plus unassigned distributors in the ASM&apos;s district.</p>
         </CardHeader>
         <CardContent>
           {stores.length === 0 ? (
-            <p className="text-sm text-muted-foreground py-4 text-center">No active distributors match this ASM&apos;s district and ward.</p>
+            <p className="text-sm text-muted-foreground py-4 text-center">No distributors yet. Tick distributors above to assign them.</p>
           ) : (
             <DataTable data={stores} columns={[
+              { key: 'code', header: 'Code', render: (s) => <span className="font-mono text-xs">{s.code || '—'}</span> },
               { key: 'name', header: 'Store' },
               { key: 'city', header: 'City' },
               { key: 'districtId', header: 'Ward', render: (s) => s.districtId?.split('|').at(-1) || '—' },
