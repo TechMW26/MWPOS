@@ -70,7 +70,9 @@ export async function loadPiecesPerBox(skuIds: Iterable<string>): Promise<Map<st
   return new Map(ids.map((id, index) => [id, getPiecesPerBox(skus[index]?.piecesPerBox)]));
 }
 
-export async function getDistributorInsights(store: Store): Promise<DistributorInsights> {
+// onlyForAsmUid: an ASM sees its own orders and the distributor's self orders,
+// never orders another ASM placed. Admin/Superadmin pass nothing and see all.
+export async function getDistributorInsights(store: Store, onlyForAsmUid?: string | null): Promise<DistributorInsights> {
   const [indexSnap, khataSnap] = await Promise.all([
     adminDb.ref(`ordersByDistributor/${store.id}`).get(),
     adminDb.ref(`khataBalances/${store.id}`).get(),
@@ -94,7 +96,15 @@ export async function getDistributorInsights(store: Store): Promise<DistributorI
   }));
   const placerById = new Map(placerIds.map((id, i) => [id, placers[i]]));
 
-  const insightOrders: InsightOrder[] = orders.map((order) => {
+  const visibleOrders = onlyForAsmUid
+    ? orders.filter((order) => {
+      if (order.asmId === onlyForAsmUid || order.placedByUid === onlyForAsmUid) return true;
+      const placer = order.placedByUid ? placerById.get(order.placedByUid) : null;
+      return placer?.role !== "ASM" && !order.asmId;
+    })
+    : orders;
+
+  const insightOrders: InsightOrder[] = visibleOrders.map((order) => {
     const items = itemsOf(order).map((item) => {
       const split = splitBoxes(item.quantity, perBox.get(item.skuId) ?? 1);
       return { name: item.productName, sku: item.sku, boxes: split.boxes, loose: split.loose, pieces: split.pieces, totalPaise: Number(item.totalPaise) || 0 };
