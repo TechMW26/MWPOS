@@ -43,6 +43,7 @@ export async function GET() {
       asmName: order.asmId ? asmName.get(order.asmId) ?? "ASM" : null,
       placedBy: order.placedByUid ? { name: asmName.get(order.placedByUid) ?? "", role: userRole.get(order.placedByUid) ?? null } : null,
       items: items.map((item) => ({ name: item.productName, sku: item.sku, quantity: item.quantity })),
+      pauseReason: order.pausedAt ? order.pauseReason || "Paused" : null,
     };
   }), { headers: { "Cache-Control": "private, no-store" } });
 }

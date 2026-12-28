@@ -20,6 +20,7 @@ const STAGES: Array<{ key: InsightStage; label: string; icon: Icon; chip: string
 const stageInfo = (stage: InsightStage) => STAGES.find((item) => item.key === stage) ?? STAGES[0]!;
 
 function statusText(order: InsightOrder): string {
+  if (order.pauseReason && order.stage === "CF") return `Paused by C&F: ${order.pauseReason}`;
   switch (order.status) {
     case "PENDING_OTP": return "Waiting for distributor approval";
     case "PENDING_CF_APPROVAL": case "OTP_VERIFIED": return "Waiting for C&F";

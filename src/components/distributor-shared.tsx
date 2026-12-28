@@ -14,6 +14,7 @@ export type InboxOrder = {
   asmName: string | null;
   items: Array<{ name: string; sku: string; quantity: number }>;
   placedBy?: { name: string; role: string | null } | null;
+  pauseReason?: string | null;
 };
 
 // Who placed the order, shown as a small coloured tag: ASM, C&F, or the distributor.
@@ -49,6 +50,11 @@ export function timeAgo(iso: string): string {
 
 // Every internal status shown to the distributor as ONE icon + ONE simple word.
 export type SimpleStatus = { label: string; icon: Icon; tone: string; text: string };
+// Same as simpleStatus, but a C&F pause wins while the order is waiting with them.
+export function orderStatus(status: string, pauseReason?: string | null): SimpleStatus {
+  if (pauseReason && ["PENDING_CF_APPROVAL", "OTP_VERIFIED"].includes(status)) return { label: "Paused by C&F", icon: HourglassMediumIcon, tone: "bg-amber-100 text-amber-700", text: "text-amber-700" };
+  return simpleStatus(status);
+}
 export function simpleStatus(status: string): SimpleStatus {
   if (["CANCELLED", "REJECTED"].includes(status)) return { label: "Cancelled", icon: XCircleIcon, tone: "bg-red-50 text-red-600", text: "text-red-600" };
   if (status === "CF_REJECTED") return { label: "Rejected by C&F", icon: XCircleIcon, tone: "bg-red-50 text-red-600", text: "text-red-600" };
