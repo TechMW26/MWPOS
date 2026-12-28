@@ -41,3 +41,73 @@ export async function notifyOrderParticipants(order: Order, status: OrderStatus,
     if (tokens.length) await getFirebaseAdminMessaging().sendEachForMulticast({ tokens, notification: { title, body }, data: { orderId: order.id, click_action: link, type: "ORDER_STATUS" }, webpush: { fcmOptions: { link } } });
   }));
 }
+
+// --- Distributor placed an order for itself: tell its ASM(s), loudly ---
+// Assigned ASM if the distributor has one, otherwise every approved ASM whose
+// district covers it. Never throws: an order must not fail because of an alert.
+export async function notifyAsmsOfSelfOrder(input: {
+  orderId: string;
+  storeId: string;
+  items: Array<{ skuId: string; quantity: number }>;
+  totalPaise: number;
+}): Promise<number> {
+  try {
+    const [{ asmCoversStore }, { listUsers }, { loadPiecesPerBox, splitBoxes }] = await Promise.all([
+      import("@/lib/auth/authorization"),
+      import("@/lib/services/user-service"),
+      import("@/lib/services/distributor-insights"),
+    ]);
+    const store = (await adminDb.ref(`stores/${input.storeId}`).get()).val() as Store | null;
+    if (!store) return 0;
+
+    let asms: User[] = [];
+    if (store.asmId) {
+      const asm = (await adminDb.ref(`users/${store.asmId}`).get()).val() as User | null;
+      if (asm) asms = [asm];
+    } else {
+      asms = (await listUsers({ role: "ASM" }))
+        .filter((asm) => asm.approvalStatus !== "PENDING" && asm.approvalStatus !== "REJECTED")
+        .filter((asm) => asmCoversStore(asm, store));
+    }
+    if (!asms.length) return 0;
+
+    const perBox = await loadPiecesPerBox(input.items.map((item) => item.skuId));
+    let boxes = 0;
+    let loose = 0;
+    for (const item of input.items) {
+      const split = splitBoxes(item.quantity, perBox.get(item.skuId) ?? 1);
+      boxes += split.boxes;
+      loose += split.loose;
+    }
+    const size = [boxes ? `${boxes} box${boxes === 1 ? "" : "es"}` : "", loose ? `${loose} pcs` : ""].filter(Boolean).join(" + ") || "Order";
+    const title = `New order from ${store.name}`;
+    const body = `${store.code ? `${store.code} \u00B7 ` : ""}${size} \u00B7 \u20B9${(input.totalPaise / 100).toLocaleString("en-IN")} \u00B7 #${input.orderId.slice(0, 8)}`;
+    const link = `/asm/distributors/${store.id}?order=${encodeURIComponent(input.orderId)}`;
+    const tag = `self-order-${input.orderId}`;
+    const now = new Date().toISOString();
+
+    await Promise.all(asms.map(async (asm) => {
+      const id = uuidv4();
+      await adminDb.ref(`notifications/${asm.uid}/${id}`).set({ id, uid: asm.uid, title, body, type: "INFO", read: false, link, createdAt: now });
+      const tokenRecord = (asm as User & { fcmTokens?: Record<string, { token?: string }> }).fcmTokens || {};
+      const tokens = Array.from(new Set(Object.values(tokenRecord).map((entry) => entry?.token).filter((token): token is string => Boolean(token)))).slice(0, 500);
+      if (!tokens.length) return;
+      await getFirebaseAdminMessaging().sendEachForMulticast({
+        tokens,
+        notification: { title, body },
+        data: { orderId: input.orderId, storeId: store.id, click_action: link, type: "SELF_ORDER", tag },
+        android: { priority: "high", notification: { sound: "default", tag, defaultVibrateTimings: true } },
+        apns: { payload: { aps: { sound: "default" } } },
+        webpush: {
+          headers: { Urgency: "high" },
+          notification: { tag, renotify: true, requireInteraction: true, vibrate: [300, 120, 300, 120, 300], icon: "/MW_POS.png", badge: "/MW_POS.png" },
+          fcmOptions: { link },
+        },
+      }).catch((error) => console.error("[Order] ASM push failed:", error instanceof Error ? error.message : error));
+    }));
+    return asms.length;
+  } catch (error) {
+    console.error("[Order] Failed to notify ASM of self order:", error instanceof Error ? error.message : error);
+    return 0;
+  }
+}

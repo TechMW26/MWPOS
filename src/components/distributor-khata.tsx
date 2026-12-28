@@ -64,8 +64,8 @@ export function DistributorKhata() {
       {waiting.length > 0 && <Link href="/storefront/orders" className="dx-rise dx-press flex items-center gap-3 rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-200">
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700"><HourglassMediumIcon className="h-6 w-6" weight="fill" /></span>
         <span className="min-w-0 flex-1">
-          <span className="block font-bold text-slate-900">{waiting.length} order{waiting.length === 1 ? "" : "s"} waiting for you · {rupees(waitingTotal)}</span>
-          <span className="block text-sm text-slate-600">Added to Khata only after you accept</span>
+          <span className="block font-bold text-slate-900">{waiting.length} order{waiting.length === 1 ? "" : "s"} waiting for your approval · {rupees(waitingTotal)}</span>
+          <span className="block text-sm text-slate-600">Added to Khata only after you approve</span>
         </span>
       </Link>}
 

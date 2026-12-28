@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRightIcon, ArrowUpIcon, ArrowsClockwiseIcon, CheckCircleIcon, CircleNotchIcon, ClipboardTextIcon, ExclamationMarkIcon, PackageIcon, ShoppingBagIcon, XCircleIcon } from "@phosphor-icons/react";
 import { invalidateJson } from "@/lib/client/api-cache";
+import { MyAsmCard } from "@/components/my-asm-card";
 import { buzz, CountUp, MotionStyles, orderNumber, rupees, simpleStatus, SourceTag, timeAgo, type InboxOrder } from "@/components/distributor-shared";
 
 const CLOSED = ["CANCELLED", "REJECTED", "CF_REJECTED"];
@@ -128,6 +129,8 @@ export function DistributorHome() {
       </Link>}
     </section>
 
+    <MyAsmCard />
+
     {!orders && !error && <div className="space-y-3" aria-label="Loading">
       <div className="h-32 animate-pulse rounded-3xl bg-slate-200/70" />
       <div className="h-20 animate-pulse rounded-3xl bg-slate-200/70" />
@@ -138,7 +141,7 @@ export function DistributorHome() {
       if (result === "ACCEPT") {
         return <article key={order.id} className="dx-pop flex items-center gap-4 rounded-3xl bg-emerald-600 p-5 text-white shadow-lg shadow-emerald-900/20">
           <CheckCircleIcon className="dx-pop h-12 w-12 shrink-0" weight="fill" style={{ animationDelay: "120ms" }} />
-          <span><span className="block text-xl font-bold">Order accepted</span><span className="block text-emerald-50">Sent to C&F for packing · {rupees(order.totalPaise)}</span></span>
+          <span><span className="block text-xl font-bold">Order approved</span><span className="block text-emerald-50">Sent to C&F for packing · {rupees(order.totalPaise)}</span></span>
         </article>;
       }
       if (result === "CANCEL") {
@@ -151,13 +154,13 @@ export function DistributorHome() {
         <button type="button" onClick={() => router.push(`/storefront/orders/${order.id}`)} className="block w-full text-left">
           <span className="flex items-start justify-between gap-3">
             <span className="min-w-0">
-              <span className="block text-xl font-bold text-slate-900">Order received</span>
+              <span className="block text-xl font-bold text-slate-900">{order.placedBy?.role === "ASM" ? "ASM order for approval" : "Order for approval"}</span>
               <span className="block truncate text-sm text-slate-500">Order {orderNumber(order.id)} · {timeAgo(order.createdAt)}</span>
               <span className="mt-1.5 block"><SourceTag role={order.placedBy?.role} name={order.placedBy?.name} /></span>
             </span>
             <span className="relative flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold tracking-wide text-emerald-700">
               <span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" /><span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" /></span>
-              NEW ORDER
+              NEW
             </span>
           </span>
           <span className="mt-3 flex justify-between border-t border-slate-100 pt-3">
@@ -172,7 +175,7 @@ export function DistributorHome() {
             </div>
           : <div className="mt-3 grid grid-cols-[2fr_3fr] gap-3">
               <button type="button" disabled={busy === order.id} onClick={() => setConfirmCancel(order.id)} className="dx-press h-12 rounded-xl bg-red-50 font-bold text-red-700 disabled:opacity-60">Cancel Order</button>
-              <button type="button" disabled={busy === order.id} onClick={() => decide(order.id, "ACCEPT")} className="dx-press flex h-12 items-center justify-center gap-2 rounded-xl bg-emerald-700 text-lg font-bold text-white shadow-sm disabled:opacity-60">{busy === order.id && <CircleNotchIcon className="h-5 w-5 animate-spin" weight="bold" />}Accept Order</button>
+              <button type="button" disabled={busy === order.id} onClick={() => decide(order.id, "ACCEPT")} className="dx-press flex h-12 items-center justify-center gap-2 rounded-xl bg-emerald-700 text-lg font-bold text-white shadow-sm disabled:opacity-60">{busy === order.id && <CircleNotchIcon className="h-5 w-5 animate-spin" weight="bold" />}Approve Order</button>
             </div>}
       </article>;
     })}

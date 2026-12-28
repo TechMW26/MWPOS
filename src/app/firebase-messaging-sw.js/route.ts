@@ -30,7 +30,7 @@ export async function GET (): Promise<NextResponse> {
     }
   }
 
-  const SW_VERSION = '2.0.0'
+  const SW_VERSION = '2.1.0'
 
   const script = `
 // Firebase Cloud Messaging Service Worker v${SW_VERSION}
@@ -65,6 +65,7 @@ messaging.onBackgroundMessage((payload) => {
       click_action: data?.click_action || "/",
     },
     tag: data?.tag || "default",
+    renotify: true,
     requireInteraction: data?.requireInteraction === "true",
     vibrate: [200, 100, 200],
     timestamp: Date.now(),
@@ -87,7 +88,13 @@ self.addEventListener("notificationclick", (event) => {
       .then((clientList) => {
         for (const client of clientList) {
           if (client.url.includes(self.location.origin) && "focus" in client) {
-            return client.focus();
+            return client.focus().then((focused) => {
+              const target = focused || client;
+              if (clickAction !== "/" && "navigate" in target) {
+                return target.navigate(clickAction).catch(() => clients.openWindow ? clients.openWindow(clickAction) : target);
+              }
+              return target;
+            });
           }
         }
         if (clients.openWindow) {

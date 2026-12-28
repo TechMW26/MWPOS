@@ -118,6 +118,8 @@ export function NotificationProvider ({ children }: { children: ReactNode }) {
         if (cancelled) return
         console.log('[FCM-Provider] Foreground message:', payload)
         setLastForegroundPayload(payload)
+        // Let the app header refresh its bell count (it plays the sound).
+        try { window.dispatchEvent(new Event('mw:push')) } catch { /* ignore */ }
 
         // Show a local notification for foreground messages too
         if (payload.notification?.title) {
