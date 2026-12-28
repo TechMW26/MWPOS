@@ -187,7 +187,8 @@ export default function AsmDistributorsPage() {
                   {item.name.charAt(0).toUpperCase()}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-bold">{item.name}</p>
+                  <Link href={`/asm/distributors/${item.id}`} className="block truncate font-bold text-blue-800 underline-offset-2 hover:underline">{item.name}</Link>
+                  {item.code && <p className="mt-0.5 text-[11px] font-bold tracking-wide text-slate-500">{item.code}</p>}
                   <p className="mt-0.5 flex items-center text-xs text-muted-foreground">
                     <MapPin className="mr-1 h-3.5 w-3.5" />{item.city}, {item.state}
                   </p>
@@ -196,7 +197,10 @@ export default function AsmDistributorsPage() {
                   {item.approvalStatus === "APPROVED" ? "Active" : "Pending"}
                 </Badge>
               </div>
-              <div className="mt-3 grid grid-cols-2 gap-2">
+              <Link href={`/asm/distributors/${item.id}`} className="mt-3 flex h-10 items-center justify-center rounded-xl bg-blue-50 text-sm font-semibold text-blue-800 transition active:scale-[0.98]">
+                See orders & status <ChevronRight className="ml-1 h-4 w-4" />
+              </Link>
+              <div className="mt-2 grid grid-cols-2 gap-2">
                 <a href={`tel:${item.phone}`} className="flex h-11 items-center justify-center rounded-xl bg-slate-100 text-sm font-semibold transition active:scale-[0.98]">
                   <Phone className="mr-1.5 h-4 w-4" />Call
                 </a>

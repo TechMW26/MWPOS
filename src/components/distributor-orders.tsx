@@ -7,7 +7,7 @@ import { invalidateJson } from "@/lib/client/api-cache";
 import { buzz, MotionStyles, orderNumber, rupees, simpleStatus, SourceTag, timeAgo, type InboxOrder } from "@/components/distributor-shared";
 
 const DONE = ["DELIVERED", "CANCELLED", "REJECTED", "CF_REJECTED"];
-type Tab = "active" | "done" | "all";
+type Tab = "active" | "delivered" | "cancelled" | "all";
 
 // Simple "My orders" list for the distributor: one card per order, tap to track.
 export function DistributorOrders() {
@@ -53,11 +53,13 @@ export function DistributorOrders() {
   const list = orders ?? [];
   // Orders waiting for the distributor always come first.
   const active = list.filter((order) => !DONE.includes(order.status)).sort((a, b) => Number(b.status === "PENDING_OTP") - Number(a.status === "PENDING_OTP"));
-  const done = list.filter((order) => DONE.includes(order.status));
-  const shown = tab === "active" ? active : tab === "done" ? done : list;
+  const delivered = list.filter((order) => order.status === "DELIVERED");
+  const cancelled = list.filter((order) => DONE.includes(order.status) && order.status !== "DELIVERED");
+  const shown = tab === "active" ? active : tab === "delivered" ? delivered : tab === "cancelled" ? cancelled : list;
   const tabs: Array<{ id: Tab; label: string; count: number }> = [
     { id: "active", label: "Active", count: active.length },
-    { id: "done", label: "Completed", count: done.length },
+    { id: "delivered", label: "Delivered", count: delivered.length },
+    { id: "cancelled", label: "Cancelled", count: cancelled.length },
     { id: "all", label: "All", count: list.length },
   ];
 
@@ -71,9 +73,9 @@ export function DistributorOrders() {
       <Link href="/storefront/marketplace" className="dx-press flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-blue-700 px-4 font-bold text-white shadow-sm"><PlusIcon className="h-5 w-5" weight="bold" />New</Link>
     </header>
 
-    <div className="grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1">
-      {tabs.map((item) => <button key={item.id} type="button" onClick={() => setTab(item.id)} className={`dx-press h-11 rounded-xl text-sm font-bold transition-colors ${tab === item.id ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}>
-        {item.label} <span className={tab === item.id ? "text-blue-700" : "text-slate-400"}>{orders ? item.count : ""}</span>
+    <div className="grid grid-cols-4 gap-1 rounded-2xl bg-slate-100 p-1">
+      {tabs.map((item) => <button key={item.id} type="button" onClick={() => setTab(item.id)} className={`dx-press flex h-14 flex-col items-center justify-center rounded-xl text-[13px] font-bold leading-tight transition-colors ${tab === item.id ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}>
+        <span>{item.label}</span><span className={`text-sm ${tab === item.id ? "text-blue-700" : "text-slate-400"}`}>{orders ? item.count : " "}</span>
       </button>)}
     </div>
 
@@ -85,7 +87,7 @@ export function DistributorOrders() {
 
     {orders && shown.length === 0 && <div className="dx-rise flex flex-col items-center gap-3 rounded-3xl bg-white px-4 py-10 text-center ring-1 ring-slate-200">
       <PackageIcon className="h-12 w-12 text-slate-300" />
-      <p className="text-slate-500">{tab === "active" ? "No active orders right now" : "No orders here yet"}</p>
+      <p className="text-slate-500">{tab === "active" ? "No active orders right now" : tab === "delivered" ? "No delivered orders yet" : tab === "cancelled" ? "No cancelled orders" : "No orders here yet"}</p>
       <Link href="/storefront/marketplace" className="dx-press rounded-xl bg-blue-700 px-5 py-3 font-bold text-white">Buy Products</Link>
     </div>}
 
@@ -114,7 +116,7 @@ export function DistributorOrders() {
             </div>
           : <div className="mt-3 grid grid-cols-[2fr_3fr] gap-3">
               <button type="button" disabled={busy === order.id} onClick={() => setSure(order.id)} className="dx-press h-12 rounded-xl bg-red-50 font-bold text-red-700 disabled:opacity-60">Cancel Order</button>
-              <button type="button" disabled={busy === order.id} onClick={() => decide(order.id, "ACCEPT")} className="dx-press flex h-12 items-center justify-center gap-2 rounded-xl bg-emerald-700 text-lg font-bold text-white shadow-sm disabled:opacity-60">{busy === order.id && <CircleNotchIcon className="h-5 w-5 animate-spin" weight="bold" />}Accept Order</button>
+              <button type="button" disabled={busy === order.id} onClick={() => decide(order.id, "ACCEPT")} className="dx-press flex h-12 items-center justify-center gap-2 rounded-xl bg-emerald-700 text-lg font-bold text-white shadow-sm disabled:opacity-60">{busy === order.id && <CircleNotchIcon className="h-5 w-5 animate-spin" weight="bold" />}Approve Order</button>
             </div>)}
         </div>;
       })}

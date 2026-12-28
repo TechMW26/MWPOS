@@ -10,7 +10,7 @@ import type { OrderPaymentMode, OrderPaymentProofType, OrderStatus } from "@/typ
 import type { SessionData } from "@/types/models";
 import { writeAuditLog } from "./audit-service";
 import { sendOrderApprovalNotification } from "@/lib/notifications/order-notification";
-import { notifyOrderParticipants } from "@/lib/notifications/order-events";
+import { notifyAsmsOfSelfOrder, notifyOrderParticipants } from "@/lib/notifications/order-events";
 import { asmCoversStore } from "@/lib/auth/authorization";
 import { validateOrderTransition } from "@/lib/orders/workflow";
 
@@ -383,6 +383,16 @@ export async function createOrder(input: CreateOrderInput, session: SessionData)
       orderId,
       distributor,
       items: Object.values(orderItems),
+      totalPaise,
+    });
+  }
+
+  // Distributor ordered for its own stock: ring the ASM who looks after it.
+  if (placedByDistributor) {
+    await notifyAsmsOfSelfOrder({
+      orderId,
+      storeId: input.distributorId,
+      items: Object.values(orderItems).map((item) => ({ skuId: item.skuId, quantity: item.quantity })),
       totalPaise,
     });
   }

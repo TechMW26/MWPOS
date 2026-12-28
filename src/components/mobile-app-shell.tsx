@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { BellSimpleIcon, CaretRightIcon, ListIcon, SignOutIcon, XIcon } from "@phosphor-icons/react";
 import type { AppNavItem } from "@/components/app-shell";
 import { cn } from "@/lib/cn";
+import { bindChimeUnlock, playChime } from "@/lib/client/chime";
 import { getJson, invalidateJson } from "@/lib/client/api-cache";
 
 interface MobileAppShellProps {
@@ -29,16 +30,27 @@ export function MobileAppShell({ children, nav, bottomNav, roleLabel, notificati
 
   useEffect(() => {
     let active = true;
+    let previous: number | null = null;
+    bindChimeUnlock();
     const load = (force = false) => getJson<any>("/api/notifications?limit=1", { ttlMs: 15_000, force })
-      .then((payload) => { if (active) setUnread(Number(payload?.unreadCount) || 0); })
+      .then((payload) => {
+        if (!active) return;
+        const count = Number(payload?.unreadCount) || 0;
+        // A new alert arrived while the app is open: ring once.
+        if (previous !== null && count > previous) playChime();
+        previous = count;
+        setUnread(count);
+      })
       .catch(() => undefined);
     load();
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") load(true);
     }, 30_000);
     const refreshWhenVisible = () => document.visibilityState === "visible" && load(true);
+    const refreshOnPush = () => load(true);
     document.addEventListener("visibilitychange", refreshWhenVisible);
-    return () => { active = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", refreshWhenVisible); };
+    window.addEventListener("mw:push", refreshOnPush);
+    return () => { active = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", refreshWhenVisible); window.removeEventListener("mw:push", refreshOnPush); };
   }, []);
 
   async function signOut() {

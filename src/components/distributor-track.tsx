@@ -17,7 +17,7 @@ type TrackOrder = {
 const STEP_TEXT: Record<string, { label: string; icon: Icon }> = {
   DRAFT: { label: "Order created", icon: ShoppingBagIcon },
   PENDING_OTP: { label: "Sent to you for approval", icon: ShoppingBagIcon },
-  OTP_VERIFIED: { label: "Accepted by you", icon: CheckCircleIcon },
+  OTP_VERIFIED: { label: "Approved by you", icon: CheckCircleIcon },
   PENDING_CF_APPROVAL: { label: "Sent to C&F", icon: ShoppingBagIcon },
   CF_APPROVED: { label: "Forwarded to company", icon: ClipboardTextIcon },
   ALLOCATED: { label: "Approved by company", icon: ClipboardTextIcon },
@@ -169,7 +169,7 @@ export function DistributorTrack({ orderId }: { orderId: string }) {
 
     {order.status === "PENDING_OTP" && <div className="grid grid-cols-[2fr_3fr] gap-3">
       <button type="button" disabled={busy} onClick={() => (sure ? decide("CANCEL") : setSure(true))} className={`dx-press h-12 rounded-xl font-bold disabled:opacity-60 ${sure ? "bg-red-600 text-white" : "bg-red-50 text-red-700"}`}>{sure ? "Yes, cancel" : "Cancel Order"}</button>
-      <button type="button" disabled={busy} onClick={() => decide("ACCEPT")} className="dx-press flex h-12 items-center justify-center gap-2 rounded-xl bg-emerald-700 text-lg font-bold text-white disabled:opacity-60">{busy && <CircleNotchIcon className="h-5 w-5 animate-spin" weight="bold" />}Accept Order</button>
+      <button type="button" disabled={busy} onClick={() => decide("ACCEPT")} className="dx-press flex h-12 items-center justify-center gap-2 rounded-xl bg-emerald-700 text-lg font-bold text-white disabled:opacity-60">{busy && <CircleNotchIcon className="h-5 w-5 animate-spin" weight="bold" />}Approve Order</button>
     </div>}
 
     <section>
