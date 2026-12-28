@@ -10,6 +10,7 @@ import { ConfirmDialog, Modal } from '@/components/ui/modal';
 import { UserPlus, Loader2, X, Check, Trash2, Edit3 } from 'lucide-react';
 import { useRealtimeList } from '@/lib/hooks/use-realtime-list';
 import { PhoneInput } from '@/components/ui/phone-input';
+import { createUserChecked, regionResultText, RegionPicker, regionRowsToLocations, RegionTakeoverDialog, type RegionConflict, type RegionRow } from '@/components/region-takeover';
 
 const roleColors: Record<string, "default" | "success" | "warning" | "destructive" | "outline"> = {
   SUPERADMIN: "destructive", ADMIN: "default", ASM: "warning", C_AND_F: "outline", DISTRIBUTOR: "success",
@@ -19,6 +20,11 @@ export default function UsersPage() {
   const [showAddUser, setShowAddUser] = useState(false);
   const [addForm, setAddForm] = useState({ phone: '', phoneCode: '+91', displayName: '', role: 'ASM' });
   const [adding, setAdding] = useState(false);
+  // ASM / C&F get regions (State + District). One region = one ASM and one C&F.
+  const [regionRows, setRegionRows] = useState<RegionRow[]>([{ key: 1, state: '', district: '' }]);
+  const [takeover, setTakeover] = useState<{ body: Record<string, unknown>; conflicts: RegionConflict[] } | null>(null);
+  const [takeoverBusy, setTakeoverBusy] = useState(false);
+  const needsRegion = addForm.role === 'ASM' || addForm.role === 'C_AND_F';
   const [actionMsg, setActionMsg] = useState('');
   const [editingUser, setEditingUser] = useState<any>(null);
   const [deleteUserId, setDeleteUserId] = useState<string | null>(null);
@@ -29,26 +35,39 @@ export default function UsersPage() {
   async function handleAddUser(e: React.FormEvent) {
     e.preventDefault();
     if (!addForm.phone) { setActionMsg('Phone number required'); return; }
+    const locations = needsRegion ? regionRowsToLocations(regionRows) : [];
+    if (needsRegion && (locations.length === 0 || locations.length !== regionRows.length)) { setActionMsg('Choose State and District for every region'); return; }
     setAdding(true); setActionMsg('');
     try {
-      const res = await fetch('/api/users', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          phone: `${addForm.phoneCode} ${addForm.phone}`,
-          displayName: addForm.displayName || addForm.phone,
-          role: addForm.role,
-        }),
-      });
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.message || 'Failed to create user');
-      }
-      setActionMsg('User created successfully');
-      setShowAddUser(false);
-      setAddForm({ phone: '', phoneCode: '+91', displayName: '', role: 'ASM' });
+      const body: Record<string, unknown> = {
+        phone: `${addForm.phoneCode} ${addForm.phone}`,
+        displayName: addForm.displayName || addForm.phone,
+        role: addForm.role,
+        ...(needsRegion ? { districtId: locations[0]!.districtId, locations } : {}),
+      };
+      const result = await createUserChecked(body);
+      if (!result.ok) { setTakeover({ body, conflicts: result.conflicts }); return; }
+      finishAddUser(String(body.role), result.user.region);
     } catch (e: any) {
       setActionMsg('Error: ' + (e.message || 'Failed'));
     } finally { setAdding(false); }
+  }
+
+  function finishAddUser(role: string, region: Record<string, unknown> | null | undefined) {
+    setActionMsg(['User created successfully', regionResultText(role, region)].filter(Boolean).join(' \u00B7 '));
+    setShowAddUser(false);
+    setAddForm({ phone: '', phoneCode: '+91', displayName: '', role: 'ASM' });
+    setRegionRows([{ key: Date.now(), state: '', district: '' }]);
+  }
+
+  async function confirmTakeover() {
+    if (!takeover) return;
+    setTakeoverBusy(true); setActionMsg('');
+    try {
+      const result = await createUserChecked(takeover.body, true);
+      if (result.ok) { const role = String(takeover.body.role); setTakeover(null); finishAddUser(role, result.user.region); }
+    } catch (e: any) { setTakeover(null); setActionMsg('Error: ' + (e.message || 'Failed')); }
+    finally { setTakeoverBusy(false); }
   }
 
   async function handleRoleChange(uid: string, newRole: string) {
@@ -121,6 +140,8 @@ export default function UsersPage() {
         </div>
       )}
 
+      <RegionTakeoverDialog open={Boolean(takeover)} role={takeover?.body.role === 'C_AND_F' ? 'C_AND_F' : 'ASM'} newName={addForm.displayName || addForm.phone} conflicts={takeover?.conflicts ?? []} busy={takeoverBusy} onYes={confirmTakeover} onNo={() => setTakeover(null)} />
+
       <Modal open={showAddUser} title="Add New User" onClose={() => setShowAddUser(false)} className="max-w-2xl">
             <form onSubmit={handleAddUser} className="space-y-4">
               <div>
@@ -147,6 +168,10 @@ export default function UsersPage() {
                   <option value="SUPERADMIN">Superadmin</option>
                 </select>
               </div>
+              {needsRegion && <div className="border-t pt-4">
+                <RegionPicker rows={regionRows} onChange={setRegionRows} />
+                <p className="mt-2 text-xs text-muted-foreground">One region can have only one {addForm.role === 'ASM' ? 'ASM' : 'C&F'}. {addForm.role === 'ASM' ? 'The C&F of this region is linked automatically.' : 'ASMs of this region are linked automatically.'}</p>
+              </div>}
               <Button className="w-full sm:w-auto" type="submit" disabled={adding}>
                 {adding && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
                 {adding ? 'Creating...' : 'Create User'}
