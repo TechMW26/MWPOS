@@ -29,6 +29,7 @@ const emptyForm = {
   ownerName: "",
   ownerPhone: "",
   ownerPhoneCode: "+91",
+  altPhone: "",
 };
 
 export default function AsmDistributorsPage() {
@@ -115,6 +116,7 @@ export default function AsmDistributorsPage() {
           pincode: form.pincode,
           phone: `${form.phoneCode} ${form.phone}`,
           gstin: form.gstin || null,
+          altPhone: form.altPhone.trim() || null,
           ownerName: form.ownerName || null,
           ownerPhone: form.ownerPhone ? `${form.ownerPhoneCode} ${form.ownerPhone}` : null,
           ownerEmail: null,
@@ -207,6 +209,7 @@ export default function AsmDistributorsPage() {
               <Link href={`/asm/distributors/${item.id}`} className="mt-3 flex h-10 items-center justify-center rounded-xl bg-blue-50 text-sm font-semibold text-blue-800 transition active:scale-[0.98]">
                 See orders & status <ChevronRight className="ml-1 h-4 w-4" />
               </Link>
+              {item.altPhone && <a href={`tel:${item.altPhone}`} className="mt-2 flex items-center justify-center gap-1 text-xs font-semibold text-blue-700"><Phone className="h-3.5 w-3.5" />Alternate: {item.altPhone}</a>}
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <a href={`tel:${item.phone}`} className="flex h-11 items-center justify-center rounded-xl bg-slate-100 text-sm font-semibold transition active:scale-[0.98]">
                   <Phone className="mr-1.5 h-4 w-4" />Call
@@ -229,6 +232,9 @@ export default function AsmDistributorsPage() {
               </Field>
               <Field label="Distributor phone" required>
                 <PhoneInput value={form.phone} countryCode={form.phoneCode} onChange={(phone, phoneCode) => setForm({ ...form, phone, phoneCode })} required />
+              </Field>
+              <Field label="Alternate mobile (for calls)">
+                <Input type="tel" inputMode="tel" value={form.altPhone} onChange={(event) => setForm({ ...form, altPhone: event.target.value })} placeholder="Optional" />
               </Field>
               <Field label="GSTIN">
                 <Input value={form.gstin} onChange={(event) => setForm({ ...form, gstin: event.target.value.toUpperCase() })} placeholder="Optional" autoCapitalize="characters" />

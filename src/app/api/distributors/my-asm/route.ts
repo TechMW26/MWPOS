@@ -16,12 +16,12 @@ export async function GET() {
     const store = stores[0];
     if (!store) return NextResponse.json({ code: null, storeName: null, assigned: false, asms: [] });
 
-    let asms: { name: string; phone: string | null }[] = [];
+    let asms: { name: string; phone: string | null; altPhone: string | null }[] = [];
     let assigned = false;
     if (store.asmId) {
       const asm = await getUser(store.asmId);
       if (asm) {
-        asms = [{ name: asm.displayName, phone: asm.phone ?? null }];
+        asms = [{ name: asm.displayName, phone: asm.phone ?? null, altPhone: asm.altPhone ?? null }];
         assigned = true;
       }
     } else {
@@ -29,7 +29,7 @@ export async function GET() {
       asms = all
         .filter((asm) => asm.approvalStatus !== "PENDING" && asm.approvalStatus !== "REJECTED")
         .filter((asm) => asmCoversStore(asm, store))
-        .map((asm) => ({ name: asm.displayName, phone: asm.phone ?? null }));
+        .map((asm) => ({ name: asm.displayName, phone: asm.phone ?? null, altPhone: asm.altPhone ?? null }));
     }
 
     return NextResponse.json({ code: store.code ?? null, storeName: store.name, assigned, asms });

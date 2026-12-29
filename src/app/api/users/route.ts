@@ -7,6 +7,8 @@ import { adminDb } from "@/lib/db/admin";
 import { normalizePhoneNumber } from "@/lib/auth/phone";
 import { getFirebaseAdminAuth } from "@/lib/firebase/admin-auth";
 import { autoLinkRegion, findRegionConflicts, regionKeysOf, takeOverRegions } from "@/lib/services/region-service";
+import { listSalesRegions } from "@/lib/services/sales-region-service";
+import { locationsForRegions, regionForDistrictId } from "@/lib/regions/region-types";
 import type { User } from "@/types/models";
 
 // Admin manages field users only. Superadmin / Admin accounts stay invisible to Admin.
@@ -38,7 +40,24 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
-    const { email, phone, displayName, role, districtId, locations, takeover } = body;
+    const { email, phone, displayName, role, takeover } = body;
+    let { districtId, locations } = body;
+
+    // Alternate mobile (calls only). Checked here so a bad number never half-creates a user.
+    let altPhone: string | null = null;
+    if (typeof body.altPhone === "string" && body.altPhone.trim()) {
+      try { altPhone = normalizePhoneNumber(body.altPhone); } catch { return NextResponse.json({ message: "Alternate mobile number is not valid" }, { status: 400 }); }
+    }
+
+    // ASM / C&F chosen by State -> Region: the region's districts become their territory.
+    const regionIds: string[] = Array.isArray(body.regionIds) ? Array.from(new Set((body.regionIds as unknown[]).filter((item): item is string => typeof item === "string"))) : [];
+    const regions = regionIds.length && (role === "ASM" || role === "C_AND_F") ? await listSalesRegions() : [];
+    if (regionIds.length && (role === "ASM" || role === "C_AND_F")) {
+      const picked = regions.filter((item) => regionIds.includes(item.id));
+      if (picked.length !== regionIds.length) return NextResponse.json({ message: "Choose a valid region" }, { status: 400 });
+      locations = locationsForRegions(picked);
+      districtId = locations[0]?.districtId ?? null;
+    }
 
     if (!phone) return NextResponse.json({ message: "Phone number required" }, { status: 400 });
     if (!role) return NextResponse.json({ message: "Role required" }, { status: 400 });
@@ -53,7 +72,14 @@ export async function POST(request: Request) {
       ? await findRegionConflicts(regionRole, regionKeysOf({ districtId: districtId || null, locations: Array.isArray(locations) ? locations : undefined }))
       : [];
     if (conflicts.length && takeover !== true) {
-      return NextResponse.json({ code: "REGION_TAKEN", role, conflicts, message: "This region already has one. Confirm to replace." }, { status: 409 });
+      // Show the region name next to the district, e.g. "Malwa (Indore, Madhya Pradesh)".
+      const allRegions = regions.length ? regions : await listSalesRegions().catch(() => []);
+      const named = conflicts.map((conflict) => {
+        const [state, district] = conflict.region.split("|");
+        const region = regionForDistrictId(allRegions, `${state}|${district}`);
+        return region ? { ...conflict, label: `${region.name} (${conflict.label})` } : conflict;
+      });
+      return NextResponse.json({ code: "REGION_TAKEN", role, conflicts: named, message: "This region already has one. Confirm to replace." }, { status: 409 });
     }
 
     const user = await createUser({
@@ -65,6 +91,10 @@ export async function POST(request: Request) {
       locations: locations || undefined,
       createdByRole: session.role,
     });
+    if (altPhone) {
+      await adminDb.ref(`users/${user.uid}`).update({ altPhone });
+      (user as User & { altPhone?: string | null }).altPhone = altPhone;
+    }
 
     let region: Record<string, unknown> | null = null;
     if (regionRole) {
@@ -153,6 +183,13 @@ export async function PATCH(request: Request) {
     }
     if (parsed.data.isActive !== undefined) {
       updates.isActive = parsed.data.isActive;
+    }
+    if (parsed.data.altPhone !== undefined) {
+      const raw = (parsed.data.altPhone ?? "").trim();
+      if (!raw) updates.altPhone = null;
+      else {
+        try { updates.altPhone = normalizePhoneNumber(raw); } catch { return NextResponse.json({ message: "Alternate mobile number is not valid" }, { status: 400 }); }
+      }
     }
 
     if (Object.keys(updates).length > 1) {

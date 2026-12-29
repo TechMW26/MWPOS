@@ -48,6 +48,7 @@ const configs: Record<string, RoleShellConfig> = {
     { href: "/superadmin/audit-logs", label: "Audit Logs", icon: ShieldCheckIcon },
     { href: "/superadmin/settings", label: "Settings", icon: GearIcon },
     { href: "/superadmin/prices", label: "Price Lists", icon: TagIcon },
+    { href: "/superadmin/regions", label: "Regions", icon: MapPinIcon },
   ], [0, 1, 3, 4, 8]),
   admin: makeConfig("Admin", [
     { href: "/admin/dashboard", label: "Dashboard", icon: SquaresFourIcon },
@@ -61,6 +62,7 @@ const configs: Record<string, RoleShellConfig> = {
     { href: "/admin/store-managers", label: "ASMs", icon: ShieldCheckIcon },
     { href: "/admin/cfs", label: "C&F Users", icon: UsersThreeIcon },
     { href: "/admin/prices", label: "Price Lists", icon: TagIcon },
+    { href: "/admin/regions", label: "Regions", icon: MapPinIcon },
   ], [0, 1, 2, 3, 4]),
   manager: makeConfig("Store Manager", [
     { href: "/manager/dashboard", label: "Dashboard", icon: SquaresFourIcon },

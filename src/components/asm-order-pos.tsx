@@ -24,7 +24,7 @@ import type { Product, ProductSku, Store as StoreModel } from "@/types/models";
 
 type PaymentOption = "PAY_LATER" | "PAID_ONLINE" | "PAID_CHEQUE";
 type Step = "products" | "review";
-type MarketplaceData = { products: Product[]; skus: ProductSku[]; stores: StoreModel[]; priceRules?: PriceRule[] };
+type MarketplaceData = { products: Product[]; skus: ProductSku[]; stores: StoreModel[]; priceRules?: PriceRule[]; regionHidden?: Record<string, string[]> };
 
 export function AsmOrderPos({ mode = "asm" }: { mode?: "asm" | "cf" }) {
   const router = useRouter();
@@ -54,6 +54,7 @@ export function AsmOrderPos({ mode = "asm" }: { mode?: "asm" | "cf" }) {
           skus: Array.isArray(payload.skus) ? payload.skus : [],
           stores: Array.isArray(payload.stores) ? payload.stores : [],
           priceRules: Array.isArray(payload.priceRules) ? payload.priceRules : [],
+          regionHidden: payload.regionHidden && typeof payload.regionHidden === "object" ? payload.regionHidden : {},
         };
         setData(clean);
         setError("");
@@ -77,7 +78,11 @@ export function AsmOrderPos({ mode = "asm" }: { mode?: "asm" | "cf" }) {
   const cartBySku = useMemo(() => new Map(cart.items.map((item) => [item.skuId, item])), [cart.items]);
   const selectedStore = data.stores.find((store) => store.id === selectedDistributor);
   // Price list of the chosen distributor (state / district / its own price).
-  const pricedSkus = useMemo(() => withStorePrices(data.skus, selectedStore, data.priceRules), [data.skus, selectedStore, data.priceRules]);
+  // ...and only the products sold in that distributor's region.
+  const pricedSkus = useMemo(() => {
+    const hidden = new Set(selectedStore ? data.regionHidden?.[selectedStore.id] ?? [] : []);
+    return withStorePrices(data.skus, selectedStore, data.priceRules).filter((sku) => !hidden.has(sku.id));
+  }, [data.skus, selectedStore, data.priceRules, data.regionHidden]);
   const filteredSkus = useMemo(() => {
     const query = search.trim().toLowerCase();
     return pricedSkus.filter((sku) => {

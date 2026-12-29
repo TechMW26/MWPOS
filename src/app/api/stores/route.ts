@@ -4,6 +4,7 @@ import { asmCoversStore, requireRole, territoryMatchesResource } from "@/lib/aut
 import { listStores, listStoresByIds, listStoresForAsms, createStore, updateStore } from "@/lib/services/store-service";
 import { createStoreSchema } from "@/lib/validation/schemas";
 import { parseOnboarding, type DistributorOnboarding } from "@/lib/distributor-onboarding";
+import { normalizePhoneNumber } from "@/lib/auth/phone";
 import { adminDb } from "@/lib/db/admin";
 import type { User, UserDistributorMembership } from "@/types/models";
 
@@ -71,7 +72,11 @@ export async function POST(request: Request) {
       if (!checked.ok) return NextResponse.json({ message: checked.message }, { status: 400 });
       onboarding = checked.value;
     }
-    const input = { ...parsed.data, onboarding };
+    let altPhone: string | null = null;
+    if (parsed.data.altPhone) {
+      try { altPhone = normalizePhoneNumber(parsed.data.altPhone); } catch { return NextResponse.json({ message: "Alternate mobile number is not valid" }, { status: 400 }); }
+    }
+    const input = { ...parsed.data, onboarding, altPhone };
     const store = await createStore(session.role === "DISTRIBUTOR" ? { ...input, ownerUid: session.uid } : input, session);
     return NextResponse.json(store, { status: 201 });
   } catch (error) {
@@ -102,6 +107,13 @@ export async function PATCH(request: Request) {
     const editableFields = ["name", "districtId", "address", "city", "state", "pincode", "phone", "gstin", "ownerUid", "managerUid", "approvalStatus", "isActive"];
     for (const key of editableFields) {
       if (key in updates) allowed[key] = updates[key];
+    }
+    if ("altPhone" in updates) {
+      const raw = typeof updates.altPhone === "string" ? updates.altPhone.trim() : "";
+      if (!raw) allowed.altPhone = null;
+      else {
+        try { allowed.altPhone = normalizePhoneNumber(raw); } catch { return NextResponse.json({ message: "Alternate mobile number is not valid" }, { status: 400 }); }
+      }
     }
     if ("onboarding" in updates && updates.onboarding !== null) {
       const checked = parseOnboarding(updates.onboarding);

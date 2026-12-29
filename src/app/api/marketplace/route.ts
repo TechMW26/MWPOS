@@ -5,6 +5,8 @@ import { adminDb } from "@/lib/db/admin";
 import { listStores, listStoresByIds, listStoresForAsms } from "@/lib/services/store-service";
 import { listPriceRules } from "@/lib/services/price-service";
 import { rulesForStores, withStorePrices } from "@/lib/pricing/price-rules";
+import { listSalesRegions } from "@/lib/services/sales-region-service";
+import { regionForDistrictId } from "@/lib/regions/region-types";
 import type { Product, ProductSku, SessionData, Store, User } from "@/types/models";
 
 async function marketplaceStores(
@@ -39,11 +41,12 @@ export async function GET(request: Request) {
   const storeType = searchParams.get("storeType") === "DISTRIBUTION" ? "DISTRIBUTION" : "DISTRIBUTOR";
   const mine = searchParams.get("mine") === "1";
 
-  const [skuSnap, productSnap, stores, allRules] = await Promise.all([
+  const [skuSnap, productSnap, stores, allRules, salesRegions] = await Promise.all([
     adminDb.ref("productSkus").once("value"),
     adminDb.ref("products").once("value"),
     marketplaceStores(session, storeType, mine),
     listPriceRules(),
+    listSalesRegions(),
   ]);
 
   const visibleStores = stores.filter((store) => {
@@ -64,11 +67,21 @@ export async function GET(request: Request) {
   // one shop sees its own price directly in the SKU list.
   const priceRules = storeType === "DISTRIBUTOR" ? rulesForStores(allRules, visibleStores) : [];
   const ownStore = session.role === "DISTRIBUTOR" && visibleStores.length === 1 ? visibleStores[0] : null;
-  const pricedSkus = ownStore ? withStorePrices(activeSkus, ownStore, priceRules) : activeSkus;
+  // Products switched off for a region: hidden for that region's distributors.
+  const regionHidden: Record<string, string[]> = {};
+  if (storeType === "DISTRIBUTOR") {
+    for (const store of visibleStores) {
+      const hidden = Object.keys(regionForDistrictId(salesRegions, store.districtId)?.hiddenSkus ?? {});
+      if (hidden.length) regionHidden[store.id] = hidden;
+    }
+  }
+  const ownHidden = new Set(ownStore ? regionHidden[ownStore.id] ?? [] : []);
+  const pricedSkus = (ownStore ? withStorePrices(activeSkus, ownStore, priceRules) : activeSkus).filter((sku) => !ownHidden.has(sku.id));
 
   return NextResponse.json({
     skus: pricedSkus,
     priceRules,
+    regionHidden,
     products: activeProducts.filter((product) => productIdsWithSkus.has(product.id)),
     stores: visibleStores,
   }, {

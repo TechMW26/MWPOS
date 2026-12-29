@@ -33,6 +33,7 @@ export interface User {
   firebaseUid?: string | null;
   email: string | null;
   phone: string | null;
+  altPhone?: string | null; // second number, for calls only (login uses phone)
   displayName: string;
   role: UserRole;
   approvalStatus: ApprovalStatus | null; // for ASM
@@ -81,6 +82,7 @@ export interface Distributor {
   state: string;
   pincode: string;
   phone: string;
+  altPhone?: string | null; // second number, for calls only
   email: string | null;
   gstin: string | null;
   approvalStatus: ApprovalStatus;
@@ -111,6 +113,7 @@ export interface Store {
   state: string;
   pincode: string;
   phone: string;
+  altPhone?: string | null; // second number, for calls only
   email: string | null;
   gstin: string | null;
   approvalStatus: ApprovalStatus;

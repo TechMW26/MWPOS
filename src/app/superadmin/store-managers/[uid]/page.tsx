@@ -30,7 +30,7 @@ export default function AsmDetailPage() {
   const [targetLoading, setTargetLoading] = useState(false);
   const [targetSaving, setTargetSaving] = useState(false);
   const [targetMsg, setTargetMsg] = useState('');
-  const [editForm, setEditForm] = useState({ phone: '', phoneCode: '+91', displayName: '', role: 'ASM', approvalStatus: '', districtId: '', cfId: '', avatarUrl: '', isActive: true });
+  const [editForm, setEditForm] = useState({ phone: '', phoneCode: '+91', displayName: '', role: 'ASM', approvalStatus: '', districtId: '', cfId: '', avatarUrl: '', isActive: true, altPhone: '' });
 
   useEffect(() => {
     async function load() {
@@ -55,6 +55,7 @@ export default function AsmDetailPage() {
           cfId: mgr.cfId || '',
           avatarUrl: mgr.avatarUrl || '',
           isActive: mgr.isActive,
+          altPhone: mgr.altPhone || '',
         });
         const storeList = Array.isArray(st) ? st : [];
         setStores(storeList);
@@ -109,6 +110,7 @@ export default function AsmDetailPage() {
         cfId: editForm.cfId || null,
         avatarUrl: editForm.avatarUrl || null,
         isActive: editForm.isActive,
+        altPhone: editForm.altPhone.trim() || null,
       }),
     });
     if (!res.ok) { const d = await res.json().catch(() => ({})); window.alert(d.message || 'Save failed'); return; }
@@ -135,6 +137,7 @@ export default function AsmDetailPage() {
         <div>
           <p className="font-semibold">{manager.displayName || manager.phone}</p>
           <p className="text-sm text-muted-foreground">{manager.phone || ''}</p>
+          {manager.altPhone && <a href={`tel:${manager.altPhone}`} className="text-xs text-primary hover:underline">Alternate: {manager.altPhone}</a>}
         </div>
         <Badge variant={manager.approvalStatus === 'APPROVED' ? 'success' : manager.approvalStatus === 'REJECTED' ? 'destructive' : 'warning'}>
           {manager.approvalStatus || 'N/A'}
@@ -162,6 +165,7 @@ export default function AsmDetailPage() {
                 onChange={(digits, code) => setEditForm({ ...editForm, phone: digits, phoneCode: code })}
               />
             </div>
+            <div><label className="text-sm font-medium block mb-1">Alternate mobile <span className="font-normal text-muted-foreground">(for calls)</span></label><Input type="tel" inputMode="tel" placeholder="Optional" value={editForm.altPhone} onChange={e => setEditForm({ ...editForm, altPhone: e.target.value })} /></div>
             <div><label className="text-sm font-medium block mb-1">Role</label><select className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={editForm.role} onChange={e => setEditForm({ ...editForm, role: e.target.value })}><option value="ASM">ASM</option><option value="C_AND_F">C&amp;F</option><option value="DISTRIBUTOR">Distributor</option>{!isAdmin && <option value="ADMIN">Admin</option>}{!isAdmin && <option value="SUPERADMIN">Superadmin</option>}</select></div>
             <div><label className="text-sm font-medium block mb-1">Approval Status</label><select className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={editForm.approvalStatus} onChange={e => setEditForm({ ...editForm, approvalStatus: e.target.value })}><option value="">Not required</option><option value="PENDING">Pending</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option></select></div>
             <div><label className="text-sm font-medium block mb-1">District ID</label><Input value={editForm.districtId} onChange={e => setEditForm({ ...editForm, districtId: e.target.value })} /></div>

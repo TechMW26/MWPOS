@@ -29,6 +29,7 @@ interface CreateStoreInput {
   ownerName?: string | null;
   logoUrl?: string | null;
   onboarding?: DistributorOnboarding | null;
+  altPhone?: string | null;
 }
 
 export async function createStore(input: CreateStoreInput, session: SessionData): Promise<Store> {
@@ -63,6 +64,7 @@ export async function createStore(input: CreateStoreInput, session: SessionData)
     state: input.state,
     pincode: input.pincode,
     phone: input.phone,
+    altPhone: input.altPhone ?? null,
     email: input.email ?? null,
     gstin: input.gstin ?? null,
     approvalStatus: autoApproved ? "APPROVED" : "PENDING",
