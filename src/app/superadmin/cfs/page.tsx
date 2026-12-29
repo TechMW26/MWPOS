@@ -12,6 +12,7 @@ import { CheckSquare, Edit3, Loader2, Square, Users } from 'lucide-react';
 import { PhoneInput } from '@/components/ui/phone-input';
 import Link from 'next/link';
 import { usePortal } from '@/lib/client/use-portal';
+import { fetchWithTimeout, jsonOrError } from '@/lib/client/fetch-timeout';
 
 interface UserRow extends Record<string, unknown> {
   uid: string;
@@ -79,15 +80,12 @@ export default function CfsPage() {
   }
 
   async function patchUser(uid: string, updates: Record<string, unknown>) {
-    const res = await fetch('/api/users', {
+    const res = await fetchWithTimeout('/api/users', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ uid, ...updates }),
     });
-    if (!res.ok) {
-      const data = await res.json().catch(() => null);
-      throw new Error(data?.message || 'Failed to update user');
-    }
+    await jsonOrError(res, 'Failed to update user');
   }
 
   async function assignSelected() {
@@ -123,7 +121,7 @@ export default function CfsPage() {
   function openEdit(cf: UserRow) {
     setEditingCf(cf);
     setEditForm({
-      phone: cf.phone || '',
+      phone: String(cf.phone || '').replace(/^\+91\s*/, ''),
       phoneCode: '+91',
       displayName: cf.displayName || '',
       approvalStatus: cf.approvalStatus || '',

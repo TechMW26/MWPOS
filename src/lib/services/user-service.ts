@@ -17,17 +17,17 @@ export async function findUserByPhone(phoneInput: string): Promise<User | null> 
     return Object.values(exactSnap.val() as Record<string, User>)[0] ?? null;
   }
 
-  // One-time compatibility for phone values created before E.164 normalization.
-  const allUsersSnap = await adminDb.ref("users").once("value");
-  if (!allUsersSnap.exists()) return null;
-  return Object.values(allUsersSnap.val() as Record<string, User>).find((user) => {
-    if (!user.phone) return false;
-    try {
-      return normalizePhoneNumber(user.phone) === phone;
-    } catch {
-      return false;
-    }
-  }) ?? null;
+  // Older records may hold the number in another format. Look those up by index too
+  // (downloading every user here made each "add user" slow).
+  const local = phone.startsWith("+91") ? phone.slice(3) : "";
+  const variants = local
+    ? [`91${local}`, local, `+91 ${local}`, `+91 ${local.slice(0, 5)} ${local.slice(5)}`, `0${local}`, `+9191${local}`]
+    : [phone.slice(1)];
+  const snaps = await Promise.all(variants.map((variant) => adminDb.ref("users").orderByChild("phone").equalTo(variant).once("value")));
+  for (const snap of snaps) {
+    if (snap.exists()) return Object.values(snap.val() as Record<string, User>)[0] ?? null;
+  }
+  return null;
 }
 
 // ─── Find or Create User By Verified Phone ───────────────────

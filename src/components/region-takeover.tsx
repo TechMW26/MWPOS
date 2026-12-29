@@ -1,5 +1,6 @@
 'use client';
 
+import { fetchWithTimeout, SLOW_SERVER_MESSAGE } from '@/lib/client/fetch-timeout';
 import { useEffect } from 'react';
 import { AlertTriangle, Loader2, Plus, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -15,12 +16,13 @@ type CreateResult =
 // POST /api/users. A 409 REGION_TAKEN comes back as { ok: false, conflicts } so the
 // page can ask "replace?" and call again with takeover = true.
 export async function createUserChecked(body: Record<string, unknown>, takeover = false): Promise<CreateResult> {
-  const res = await fetch('/api/users', {
+  const res = await fetchWithTimeout('/api/users', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...body, takeover }),
   });
   const data = await res.json().catch(() => null);
   if (res.status === 409 && data?.code === 'REGION_TAKEN') return { ok: false, conflicts: Array.isArray(data.conflicts) ? data.conflicts : [] };
+  if (res.status === 504 || res.status === 502) throw new Error(SLOW_SERVER_MESSAGE);
   if (!res.ok) throw new Error(data?.message || 'Failed to create user');
   return { ok: true, user: data };
 }

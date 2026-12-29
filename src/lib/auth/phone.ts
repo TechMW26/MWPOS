@@ -1,8 +1,11 @@
 const E164_PHONE = /^\+[1-9]\d{7,14}$/;
 
 export function normalizePhoneNumber(value: string, defaultCountryCode = "+91"): string {
-  const input = value.trim();
+  let input = value.trim();
   if (!input) throw new Error("Phone number is required");
+  // "+91 +919876543210" (country code added twice by an edit form): keep the last full number.
+  const lastPlus = input.lastIndexOf("+");
+  if (lastPlus > 0) input = input.slice(lastPlus).trim();
   if (!/^[+\d\s().-]+$/.test(input)) throw new Error("Phone number contains invalid characters");
 
   const digits = input.replace(/\D/g, "");

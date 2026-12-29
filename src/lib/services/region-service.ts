@@ -1,7 +1,8 @@
 import { adminDb } from "@/lib/db/admin";
 import { districtTerritoryKey, territoryIds } from "@/lib/auth/authorization";
 import { listUsers } from "@/lib/services/user-service";
-import { listStores, updateStore } from "@/lib/services/store-service";
+import { listStores } from "@/lib/services/store-service";
+import { writeAuditLog } from "@/lib/services/audit-service";
 import type { SessionData, User } from "@/types/models";
 
 // Region = district ("state|district", lower-case). Rules:
@@ -77,26 +78,40 @@ export async function takeOverRegions(newUser: User, conflicts: RegionConflict[]
   if (!conflicts.length) return summary;
   const regions = Array.from(new Set(conflicts.map((conflict) => conflict.region)));
   const oldIds = Array.from(new Set(conflicts.map((conflict) => conflict.uid)));
+  // Everything is written in ONE database call at the end (one-by-one writes made big regions time out).
+  const updates: Record<string, unknown> = {};
 
   // 1) Old holders lose those regions.
-  for (const oldId of oldIds) {
-    const old = (await adminDb.ref(`users/${oldId}`).get()).val() as User | null;
+  const [olds, allStores] = await Promise.all([
+    Promise.all(oldIds.map(async (oldId) => (await adminDb.ref(`users/${oldId}`).get()).val() as User | null)),
+    listStores("DISTRIBUTOR"),
+  ]);
+  for (const old of olds) {
     if (!old) continue;
     let next: Pick<User, "districtId" | "locations"> = { districtId: old.districtId, locations: old.locations ?? [] };
-    for (const region of conflicts.filter((conflict) => conflict.uid === oldId).map((conflict) => conflict.region)) {
+    for (const region of conflicts.filter((conflict) => conflict.uid === old.uid).map((conflict) => conflict.region)) {
       next = withoutRegion({ ...old, ...next } as User, region) as typeof next;
     }
-    await adminDb.ref(`users/${oldId}`).update({ districtId: next.districtId ?? null, locations: next.locations ?? [], updatedAt: now });
-    summary.removedFrom.push(old.displayName || oldId);
+    updates[`users/${old.uid}/districtId`] = next.districtId ?? null;
+    updates[`users/${old.uid}/locations`] = next.locations?.length ? next.locations : null;
+    updates[`users/${old.uid}/updatedAt`] = now;
+    summary.removedFrom.push(old.displayName || old.uid);
   }
 
-  const stores = (await listStores("DISTRIBUTOR")).filter((store) => regions.includes(districtTerritoryKey(store.districtId) ?? ""));
+  const stores = allStores.filter((store) => regions.includes(districtTerritoryKey(store.districtId) ?? ""));
 
   if (newUser.role === "ASM") {
     // 2a) Every distributor of the region now belongs to the new ASM.
+    const moving = stores.filter((store) => store.asmId !== newUser.uid);
+    const distributorIds = new Set(moving.length ? Object.keys(((await adminDb.ref("distributors").get()).val() as Record<string, unknown> | null) ?? {}) : []);
     for (const store of stores) {
       if (store.asmId === newUser.uid) continue;
-      await updateStore(store.id, { asmId: newUser.uid }, session);
+      updates[`stores/${store.id}/asmId`] = newUser.uid;
+      updates[`stores/${store.id}/updatedAt`] = now;
+      if (distributorIds.has(store.id)) {
+        updates[`distributors/${store.id}/asmId`] = newUser.uid;
+        updates[`distributors/${store.id}/updatedAt`] = now;
+      }
       summary.distributorsMoved += 1;
     }
   } else {
@@ -106,20 +121,27 @@ export async function takeOverRegions(newUser: User, conflicts: RegionConflict[]
       if (asm.cfId === newUser.uid) continue;
       const inRegion = regionKeysOf(asm).some((key) => regions.includes(key));
       if (inRegion && (!asm.cfId || oldIds.includes(asm.cfId))) {
-        await adminDb.ref(`users/${asm.uid}`).update({ cfId: newUser.uid, updatedAt: now });
+        updates[`users/${asm.uid}/cfId`] = newUser.uid;
+        updates[`users/${asm.uid}/updatedAt`] = now;
         summary.asmsMoved += 1;
       }
     }
     const storeIds = new Set(stores.map((store) => store.id));
-    for (const oldId of oldIds) {
-      const snap = await adminDb.ref("orders").orderByChild("cfId").equalTo(oldId).once("value");
+    const snaps = await Promise.all(oldIds.map((oldId) => adminDb.ref("orders").orderByChild("cfId").equalTo(oldId).once("value")));
+    for (const snap of snaps) {
       const orders = (snap.val() ?? {}) as Record<string, { id?: string; status?: string; distributorId?: string }>;
       for (const [key, order] of Object.entries(orders)) {
         if (!order || !OPEN_ORDER_STATUSES.includes(order.status ?? "") || !storeIds.has(order.distributorId ?? "")) continue;
-        await adminDb.ref(`orders/${order.id || key}`).update({ cfId: newUser.uid, updatedAt: now });
+        updates[`orders/${order.id || key}/cfId`] = newUser.uid;
+        updates[`orders/${order.id || key}/updatedAt`] = now;
         summary.ordersMoved += 1;
       }
     }
+  }
+
+  if (Object.keys(updates).length) await adminDb.ref().update(updates);
+  if (summary.distributorsMoved || summary.asmsMoved || summary.ordersMoved) {
+    await writeAuditLog({ actorId: session.uid, action: "STORE_UPDATED", entityType: "USER", entityId: newUser.uid, before: { from: oldIds }, after: summary }).catch(() => {});
   }
   return summary;
 }
@@ -137,13 +159,15 @@ export async function autoLinkRegion(newUser: User) {
     await adminDb.ref(`users/${newUser.uid}`).update({ cfId: cf.uid, updatedAt: now });
     return { linked: 1, cfName: cf.displayName };
   }
-  let linked = 0;
+  const updates: Record<string, unknown> = {};
   for (const asm of asms) {
     if (asm.cfId) continue;
     if (regionKeysOf(asm).some((key) => regions.includes(key))) {
-      await adminDb.ref(`users/${asm.uid}`).update({ cfId: newUser.uid, updatedAt: now });
-      linked += 1;
+      updates[`users/${asm.uid}/cfId`] = newUser.uid;
+      updates[`users/${asm.uid}/updatedAt`] = now;
     }
   }
+  const linked = Object.keys(updates).length / 2;
+  if (linked) await adminDb.ref().update(updates);
   return { linked };
 }
