@@ -8,6 +8,7 @@ import {
 } from "@phosphor-icons/react";
 import { Box3D, CountUp, MotionStyles, orderNumber, rupees, timeAgo } from "@/components/distributor-shared";
 import type { DistributorInsights, InsightOrder, InsightStage } from "@/lib/services/distributor-insights";
+import { PAYMENT_TONE_CLASS } from "@/lib/orders/payment-labels";
 
 const STAGES: Array<{ key: InsightStage; label: string; icon: Icon; chip: string; dot: string }> = [
   { key: "APPROVAL", label: "Approval", icon: HourglassMediumIcon, chip: "bg-amber-50 text-amber-700 ring-amber-200", dot: "bg-amber-500" },
@@ -95,7 +96,7 @@ function OrderCard({ order, open, onToggle, highlight }: { order: InsightOrder; 
         <span className="shrink-0 text-right">
           <span className="block text-lg font-extrabold text-slate-900">{rupees(order.totalPaise)}</span>
           <span className="block text-sm font-semibold text-slate-600">{sizeText(order.boxes, order.loose)}</span>
-          <span className="block text-[11px] text-slate-400">{order.paymentMode === "PAY_LATER" ? "Khata" : order.paymentMode === "UPFRONT" ? "Paid upfront" : ""}</span>
+          {order.payment && <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-bold ${PAYMENT_TONE_CLASS[order.payment.tone]}`}>{order.payment.label}</span>}
         </span>
       </div>
       <p className={`mt-3 text-sm font-bold ${info.chip.split(" ").find((c) => c.startsWith("text-"))}`}>{statusText(order)}</p>
@@ -217,6 +218,16 @@ export function DistributorInsightsView({ storeId, focusOrderId, backHref }: { s
         </div>;
       })}
     </section>
+    {typeof summary.paidPaise === "number" && <section className="grid grid-cols-3 gap-2">
+      {[
+        { label: "Paid", value: summary.paidPaise, tone: "bg-emerald-50 text-emerald-800 ring-emerald-200" },
+        { label: "On Khata (due)", value: summary.creditPaise, tone: "bg-amber-50 text-amber-800 ring-amber-200" },
+        { label: "To verify", value: summary.pendingPaise, tone: "bg-orange-50 text-orange-800 ring-orange-200" },
+      ].map((item) => <div key={item.label} className={`rounded-2xl p-3 ring-1 ${item.tone}`}>
+        <p className="text-[11px] font-bold uppercase tracking-wide">{item.label}</p>
+        <p className="mt-1 text-base font-extrabold">{rupees(item.value)}</p>
+      </div>)}
+    </section>}
     <p className="px-1 text-sm text-slate-600">This month: <b className="text-slate-900">{summary.thisMonthOrders} order{summary.thisMonthOrders === 1 ? "" : "s"}</b>{" \u00B7 "}<b className="text-slate-900">{rupees(summary.thisMonthPaise)}</b></p>
 
     <section className="dx-rise rounded-3xl bg-white p-4 shadow-sm ring-1 ring-slate-200">

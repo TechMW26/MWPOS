@@ -1,6 +1,7 @@
 import { adminDb } from "@/lib/db/admin";
 import { getPiecesPerBox } from "@/lib/cart/order-cart";
 import type { Order, OrderItem, ProductSku, Store, User } from "@/types/models";
+import { paymentInfo, paymentTotals, type PaymentTone } from "@/lib/orders/payment-labels";
 
 // Everything an ASM needs to know about one distributor's orders, on one screen.
 
@@ -28,6 +29,7 @@ export type InsightOrder = {
   createdAt: string;
   totalPaise: number;
   paymentMode: string | null;
+  payment: { label: string; tone: PaymentTone };
   pauseReason: string | null;
   source: { role: string | null; name: string | null };
   boxes: number;
@@ -48,6 +50,9 @@ export type DistributorInsights = {
     thisMonthPaise: number;
     thisMonthOrders: number;
     lastOrderAt: string | null;
+    paidPaise: number;
+    creditPaise: number;
+    pendingPaise: number;
     stageCounts: Record<InsightStage, number>;
   };
   orders: InsightOrder[];
@@ -118,6 +123,7 @@ export async function getDistributorInsights(store: Store, onlyForAsmUid?: strin
       createdAt: order.createdAt,
       totalPaise: Number(order.totalPaise) || 0,
       paymentMode: order.paymentMode ?? null,
+      payment: paymentInfo(order),
       pauseReason: order.pausedAt ? order.pauseReason || "Paused" : null,
       source: { role: placer?.role ?? null, name: placer?.displayName ?? null },
       boxes: items.reduce((sum, item) => sum + item.boxes, 0),
@@ -155,6 +161,7 @@ export async function getDistributorInsights(store: Store, onlyForAsmUid?: strin
       thisMonthPaise: thisMonth.reduce((sum, order) => sum + order.totalPaise, 0),
       thisMonthOrders: thisMonth.length,
       lastOrderAt: insightOrders[0]?.createdAt ?? null,
+      ...paymentTotals(visibleOrders),
       stageCounts,
     },
     orders: insightOrders,

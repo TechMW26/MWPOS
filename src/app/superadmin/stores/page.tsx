@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { ConfirmDialog } from '@/components/ui/modal';
 import { Plus, Check, X, Trash2, Edit3, Search } from 'lucide-react';
 import { distributorMatches } from '@/lib/client/distributor-search';
+import Link from 'next/link';
 import { usePortal } from '@/lib/client/use-portal';
 import { OnboardingChecklist } from '@/components/onboarding-checklist';
 import { EMPTY_ONBOARDING, onboardingProblem, onboardingSummary, type DistributorOnboarding } from '@/lib/distributor-onboarding';
@@ -25,7 +26,7 @@ export default function DistributorsPage() {
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<any>(null);
   const [deleteDistributorId, setDeleteDistributorId] = useState<string | null>(null);
-  const [form, setForm] = useState({ name:'', state:'', district:'', city:'', ward:'', address:'', pincode:'', phone:'', phoneCode:'+91', gstin:'', ownerName:'', ownerPhone:'', ownerPhoneCode:'+91' });
+  const [form, setForm] = useState({ name:'', state:'', district:'', city:'', ward:'', address:'', pincode:'', phone:'', phoneCode:'+91', gstin:'', ownerName:'', ownerPhone:'', ownerPhoneCode:'+91', altPhone:'' });
   const [onboarding, setOnboarding] = useState<DistributorOnboarding>(EMPTY_ONBOARDING);
   const [editError, setEditError] = useState('');
   const [wardOptions, setWardOptions] = useState<string[]>([]);
@@ -74,7 +75,7 @@ export default function DistributorsPage() {
     setCreating(true);
     try {
       const districtId = `${form.state}|${form.district}|${form.city}|${form.ward}`;
-      const res = await fetch('/api/stores', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ ...form, phone: form.phoneCode && form.phone ? `${form.phoneCode} ${form.phone}` : form.phone, ownerPhone: form.ownerPhoneCode && form.ownerPhone ? `${form.ownerPhoneCode} ${form.ownerPhone}` : form.ownerPhone, districtId, type: 'DISTRIBUTOR', onboarding }) });
+      const res = await fetch('/api/stores', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ ...form, phone: form.phoneCode && form.phone ? `${form.phoneCode} ${form.phone}` : form.phone, ownerPhone: form.ownerPhoneCode && form.ownerPhone ? `${form.ownerPhoneCode} ${form.ownerPhone}` : form.ownerPhone, districtId, type: 'DISTRIBUTOR', onboarding, altPhone: form.altPhone.trim() || null }) });
       const data = await res.json().catch(() => null);
       if (!res.ok) {
         const fieldErrors = data?.errors?.fieldErrors
@@ -86,7 +87,7 @@ export default function DistributorsPage() {
       invalidateJson('/api/marketplace');
       invalidateJson('/api/dashboard');
       setShowForm(false);
-      setForm({ name:'', state:'', district:'', city:'', ward:'', address:'', pincode:'', phone:'', phoneCode:'+91', gstin:'', ownerName:'', ownerPhone:'', ownerPhoneCode:'+91' });
+      setForm({ name:'', state:'', district:'', city:'', ward:'', address:'', pincode:'', phone:'', phoneCode:'+91', gstin:'', ownerName:'', ownerPhone:'', ownerPhoneCode:'+91', altPhone:'' });
       setOnboarding(EMPTY_ONBOARDING);
       await load();
     } catch (error) {
@@ -123,7 +124,7 @@ export default function DistributorsPage() {
       body: JSON.stringify({
         storeId: editing.id, name: editing.name, address: editing.address,
         city: editing.city, state: editing.state, pincode: editing.pincode,
-        phone: editing.phone, gstin: editing.gstin,
+        phone: editing.phone, gstin: editing.gstin, altPhone: (editing.altPhone || '').trim() || null,
         isActive: editing.isActive,
         ...(checklistIssue ? {} : { onboarding: checklist }),
       }),
@@ -171,6 +172,7 @@ export default function DistributorsPage() {
                   />
                 </div>
                 <Input placeholder="GSTIN (optional)" value={form.gstin} onChange={e => setForm({...form, gstin:e.target.value})} />
+                <Input type="tel" inputMode="tel" placeholder="Alternate mobile (optional, for calls)" value={form.altPhone} onChange={e => setForm({...form, altPhone:e.target.value})} />
               </div>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
@@ -238,14 +240,14 @@ export default function DistributorsPage() {
             data={shown}
             columns={[
               { key: 'code', header: 'Code', render: (d) => <span className="font-mono text-xs">{d.code || '—'}</span> },
-              { key: 'name', header: 'Name' },
+              { key: 'name', header: 'Name', render: (d) => <Link href={`${isAdmin ? '/admin/distributors' : '/superadmin/stores'}/${d.id}`} className="font-semibold text-primary hover:underline">{d.name}</Link> },
               { key: 'asmId', header: 'ASM', render: (d) => <span className="text-sm">{d.asmId ? asmName(d.asmId) : <span className="text-muted-foreground">By district</span>}</span> },
               { key: 'districtId', header: 'District', render: (d) => {
                 const parts = (d.districtId || '').split('|');
                 return <span className="text-sm">{parts[1] || parts[0] || d.districtId}</span>;
               }},
               { key: 'city', header: 'City' },
-              { key: 'phone', header: 'Phone' },
+              { key: 'phone', header: 'Phone', render: (d) => <div><p>{d.phone}</p>{d.altPhone && <a href={`tel:${d.altPhone}`} className="text-xs text-primary hover:underline">Alt: {d.altPhone}</a>}</div> },
               { key: 'onboarding', header: 'Checklist', render: (d) => {
                 const summary = onboardingSummary(d.onboarding);
                 return <div className="max-w-[220px]"><Badge variant={summary.complete ? 'success' : 'warning'}>{summary.complete ? 'Complete' : 'Pending'}</Badge>{d.onboarding && <p className="mt-1 text-[11px] text-muted-foreground">{summary.text}</p>}</div>;
@@ -287,6 +289,10 @@ export default function DistributorsPage() {
               <div>
                 <label className="text-sm font-medium block mb-1">Phone</label>
                 <Input value={editing.phone || ''} onChange={e => setEditing({ ...editing, phone: e.target.value })} />
+              </div>
+              <div>
+                <label className="text-sm font-medium block mb-1">Alternate mobile <span className="font-normal text-muted-foreground">(for calls)</span></label>
+                <Input type="tel" inputMode="tel" placeholder="Optional" value={editing.altPhone || ''} onChange={e => setEditing({ ...editing, altPhone: e.target.value })} />
               </div>
               <div>
                 <label className="text-sm font-medium block mb-1">GSTIN</label>
