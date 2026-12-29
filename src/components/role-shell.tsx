@@ -19,6 +19,7 @@ import {
   ShoppingCartSimpleIcon,
   SquaresFourIcon,
   StackIcon,
+  TagIcon,
   UserCircleIcon,
   UserGearIcon,
   UsersThreeIcon,
@@ -46,6 +47,7 @@ const configs: Record<string, RoleShellConfig> = {
     { href: "/superadmin/reports/khata", label: "Khata Book", icon: BookOpenTextIcon },
     { href: "/superadmin/audit-logs", label: "Audit Logs", icon: ShieldCheckIcon },
     { href: "/superadmin/settings", label: "Settings", icon: GearIcon },
+    { href: "/superadmin/prices", label: "Price Lists", icon: TagIcon },
   ], [0, 1, 3, 4, 8]),
   admin: makeConfig("Admin", [
     { href: "/admin/dashboard", label: "Dashboard", icon: SquaresFourIcon },
@@ -58,6 +60,7 @@ const configs: Record<string, RoleShellConfig> = {
     { href: "/admin/users", label: "Users", icon: UserGearIcon },
     { href: "/admin/store-managers", label: "ASMs", icon: ShieldCheckIcon },
     { href: "/admin/cfs", label: "C&F Users", icon: UsersThreeIcon },
+    { href: "/admin/prices", label: "Price Lists", icon: TagIcon },
   ], [0, 1, 2, 3, 4]),
   manager: makeConfig("Store Manager", [
     { href: "/manager/dashboard", label: "Dashboard", icon: SquaresFourIcon },
