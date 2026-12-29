@@ -1,5 +1,6 @@
 'use client';
 
+import { wordsMatch } from '@/lib/client/people-search';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -108,7 +109,7 @@ export default function PriceListsPage() {
         const value = edits[sku.id] ?? toRupeesText(own?.sellingPrice);
         return { sku, name: product?.name || sku.sku, base, inherited, own, value };
       })
-      .filter((row) => !query || `${row.name} ${row.sku.sku}`.toLowerCase().includes(query))
+      .filter((row) => !query || wordsMatch(query, row.name, row.sku.sku, row.sku.unit))
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [skus, products, target, higherRules, ownRules, edits, productSearch]);
 

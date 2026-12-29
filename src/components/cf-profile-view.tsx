@@ -117,14 +117,14 @@ export function CfProfileView({ uid }: { uid: string }) {
             {shown.map((order) => (
               <li key={order.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-3">
                 <span className="min-w-0 flex-1">
-                  <Link href={`${base}/orders/${order.id}`} className="font-bold text-slate-900 hover:underline">#{orderNumber(order.id)}</Link>
+                  <Link href={`${base}/orders/${order.id}`} className="font-bold text-slate-900 hover:underline">{orderNumber(order.id)}</Link>
                   <Link href={`${distributorsHref}/${order.distributorId}`} className="block truncate text-sm text-blue-700 hover:underline">{order.distributorName}{order.distributorCode ? ` (${order.distributorCode})` : ""}</Link>
                   <span className="flex items-center gap-1 text-xs text-slate-500"><Clock className="h-3 w-3" />{timeAgo(order.createdAt)}{order.asmName ? ` \u00B7 ASM ${order.asmName}` : ""}</span>
                   {order.pauseReason && <span className="mt-1 inline-block rounded-md bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">Paused: {order.pauseReason}</span>}
                 </span>
                 <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${stageCls(order.stage)}`}>{stageLabel(order.stage)}</span>
                 <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${PAYMENT_TONE_CLASS[order.paymentTone]}`}>{order.paymentLabel}</span>
-                <span className="w-24 text-right font-extrabold">{rupees(order.totalPaise)}</span>
+                <span className="ml-auto shrink-0 text-right font-extrabold">{rupees(order.totalPaise)}</span>
               </li>
             ))}
           </ul>

@@ -1,5 +1,6 @@
 "use client";
 
+import { wordsMatch } from "@/lib/client/people-search";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -110,7 +111,7 @@ export function Marketplace({ storeId: propStoreId, role, initialTab = "browse" 
       const product = productsById.get(sku.productId);
       if (!product) return false;
       const searchable = `${product.name} ${product.brand} ${sku.sku} ${sku.unit}`.toLowerCase();
-      return !query || searchable.includes(query);
+      return !query || wordsMatch(query, searchable);
     });
   }, [data.skus, productsById, search]);
 

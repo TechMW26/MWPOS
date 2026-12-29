@@ -9,6 +9,8 @@ import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { StatCard } from '@/components/ui/stat-card';
 import { CheckSquare, Edit3, Loader2, Square, Users } from 'lucide-react';
+import { SearchBox } from '@/components/ui/search-box';
+import { personMatches } from '@/lib/client/people-search';
 import { PhoneInput } from '@/components/ui/phone-input';
 import Link from 'next/link';
 import { usePortal } from '@/lib/client/use-portal';
@@ -66,6 +68,9 @@ export default function CfsPage() {
   const selectedCf = cfs.find(cf => cf.uid === selectedCfId) || null;
   const assignedAsms = asms.filter(asm => asm.cfId === selectedCfId);
   const unassignedAsms = asms.filter(asm => !asm.cfId);
+  const [cfSearch, setCfSearch] = useState('');
+  const [assignSearch, setAssignSearch] = useState('');
+  const shownCfs = cfs.filter((cf) => personMatches(cf, cfSearch));
 
   function toggleAsm(uid: string) {
     setSelectedAsmIds(ids => ids.includes(uid) ? ids.filter(id => id !== uid) : [...ids, uid]);
@@ -170,9 +175,10 @@ export default function CfsPage() {
       </div>
 
       <Card>
-        <CardHeader><CardTitle>All C&amp;F Users ({cfs.length})</CardTitle></CardHeader>
+        <CardHeader><CardTitle>All C&amp;F Users ({cfSearch ? `${shownCfs.length} of ${cfs.length}` : cfs.length})</CardTitle></CardHeader>
         <CardContent>
-          <DataTable data={cfs} columns={[
+          <SearchBox className="mb-4" value={cfSearch} onChange={setCfSearch} placeholder="Search C&F name, phone or district" />
+          <DataTable data={shownCfs} columns={[
             { key: 'displayName', header: 'Name', render: u => <Link href={`${base}/cfs/${u.uid}`} className="font-semibold text-blue-600 hover:underline">{u.displayName || u.phone}</Link> },
             { key: 'phone', header: 'Phone', render: u => (
               <div>
@@ -200,7 +206,7 @@ export default function CfsPage() {
                 <Button size="sm" variant="outline" onClick={() => openEdit(u)}><Edit3 className="h-3 w-3 mr-1" />Edit</Button>
               </div>
             ) },
-          ]} emptyMessage="No C&F users found. Create one from Users first." />
+          ]} emptyMessage={cfSearch ? 'No C&F matches this search.' : 'No C&F users found. Create one from Users first.'} />
         </CardContent>
       </Card>
 
@@ -219,13 +225,14 @@ export default function CfsPage() {
             <Button type="button" onClick={assignSelected} disabled={!selectedCfId || selectedAsmIds.length === 0 || saving}>Assign selected</Button>
           </div>
 
-          <DataTable data={unassignedAsms} columns={[
+          <SearchBox className="mb-3" value={assignSearch} onChange={setAssignSearch} placeholder="Search ASM to assign" />
+          <DataTable data={unassignedAsms.filter((asm) => personMatches(asm, assignSearch))} columns={[
             { key: 'select', header: '', render: asm => <input type="checkbox" checked={selectedAsmIds.includes(asm.uid)} onChange={() => toggleAsm(asm.uid)} className="h-4 w-4" /> },
             { key: 'displayName', header: 'ASM' },
             { key: 'phone', header: 'Phone', render: asm => asm.phone || '-' },
             { key: 'districtId', header: 'District', render: asm => asm.districtId || '-' },
             { key: 'status', header: 'Status', render: asm => <Badge variant={asm.isActive ? 'success' : 'destructive'}>{asm.isActive ? 'Active' : 'Inactive'}</Badge> },
-          ]} emptyMessage="No unassigned ASMs found." />
+          ]} emptyMessage={assignSearch ? 'No ASM matches this search.' : 'No unassigned ASMs found.'} />
         </CardContent>
       </Card>
 

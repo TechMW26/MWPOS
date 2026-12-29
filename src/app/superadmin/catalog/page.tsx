@@ -1,5 +1,6 @@
 'use client';
 
+import { wordsMatch } from '@/lib/client/people-search';
 import { useState } from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -24,9 +25,9 @@ export default function CatalogPage() {
   const error = productsLive.error || skusLive.error;
   const live = productsLive.live && skusLive.live;
 
+  // Name, brand, category or any of its SKU codes; every word must match.
   const filtered = products.filter((p: any) =>
-    p.name?.toLowerCase().includes(search.toLowerCase()) ||
-    p.brand?.toLowerCase().includes(search.toLowerCase())
+    wordsMatch(search, p.name, p.brand, p.category, p.description, ...getSkusForProduct(p.id).map((sku: any) => `${sku.sku ?? ''} ${sku.unit ?? ''} ${sku.barcode ?? ''}`))
   );
 
   function getSkusForProduct(productId: string) {
