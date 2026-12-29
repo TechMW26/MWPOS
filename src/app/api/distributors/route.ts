@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
-import { districtMatchesTerritory, requireRole } from "@/lib/auth/authorization";
+import { districtMatchesTerritory, requireRole, territoryMatchesResource } from "@/lib/auth/authorization";
 import { adminDb } from "@/lib/db/admin";
 import { listStores, listStoresByIds, listStoresForAsms } from "@/lib/services/store-service";
 import type { Distributor, User } from "@/types/models";
@@ -40,11 +40,14 @@ export async function GET(request: Request) {
       Object.values((ordersSnap.val() as Record<string, { distributorId: string }> | null) || {})
         .map((order) => order.distributorId)
     ));
-    const [territoryStores, orderedStores] = await Promise.all([
+    const [territoryStores, orderedStores, allStores] = await Promise.all([
       listStoresForAsms(asms, "DISTRIBUTOR"),
       listStoresByIds(orderDistributorIds, "DISTRIBUTOR"),
+      listStores("DISTRIBUTOR"),
     ]);
-    distributors = Array.from(new Map([...territoryStores, ...orderedStores].map((store) => [store.id, store])).values()) as Distributor[];
+    // Also the C&F's own region, what it added, and what it has to confirm.
+    const ownRegion = allStores.filter((store) => territoryMatchesResource(session, store.districtId) || store.createdBy === session.uid || store.approvalCfId === session.uid);
+    distributors = Array.from(new Map([...territoryStores, ...orderedStores, ...ownRegion].map((store) => [store.id, store])).values()) as Distributor[];
   } else {
     distributors = await listStores("DISTRIBUTOR") as Distributor[];
   }

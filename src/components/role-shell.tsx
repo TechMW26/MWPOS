@@ -101,6 +101,7 @@ const configs: Record<string, RoleShellConfig> = {
     { href: "/cf/inventory", label: "Inventory", icon: PackageIcon },
     { href: "/cf/reports", label: "Reports", icon: ChartBarIcon },
     { href: "/cf/notifications", label: "Alerts", icon: BellSimpleIcon },
+    { href: "/cf/distributors", label: "Distributors", icon: BuildingsIcon },
   ], [0, 1, 2, 3, 6]),
 };
 

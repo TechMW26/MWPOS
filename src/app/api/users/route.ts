@@ -30,7 +30,7 @@ export async function GET(request: Request) {
   } else if (session.role === "ADMIN") {
     users = users.filter((user) => ADMIN_MANAGED_ROLES.includes(user.role));
   }
-  return NextResponse.json(users.map(({ uid, email, phone, displayName, role, approvalStatus, isActive, districtId, locations, cfId, createdAt, lastLoginAt }) => ({ uid, email, phone, displayName, role, approvalStatus, isActive, districtId, locations, cfId, createdAt, lastLoginAt })));
+  return NextResponse.json(users.map(({ uid, email, phone, altPhone, displayName, role, approvalStatus, isActive, districtId, locations, cfId, createdAt, lastLoginAt }) => ({ uid, email, phone, altPhone: altPhone ?? null, displayName, role, approvalStatus, isActive, districtId, locations, cfId, createdAt, lastLoginAt })));
 }
 
 export async function POST(request: Request) {

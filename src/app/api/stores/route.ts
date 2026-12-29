@@ -6,7 +6,8 @@ import { createStoreSchema } from "@/lib/validation/schemas";
 import { parseOnboarding, type DistributorOnboarding } from "@/lib/distributor-onboarding";
 import { normalizePhoneNumber } from "@/lib/auth/phone";
 import { adminDb } from "@/lib/db/admin";
-import type { User, UserDistributorMembership } from "@/types/models";
+import { cfCoversDistrict, decideDistributor, DistributorApprovalError } from "@/lib/services/distributor-approval-service";
+import type { Store, User, UserDistributorMembership } from "@/types/models";
 
 export async function GET(request: Request) {
   const session = await getSession();
@@ -28,11 +29,14 @@ export async function GET(request: Request) {
     const usersSnap = await adminDb.ref("users").orderByChild("cfId").equalTo(session.uid).get();
     const users = (usersSnap.val() as Record<string, User> | null) || {};
     const asms = Object.values(users).filter((user) => user.role === "ASM" && user.cfId === session.uid);
-    const [territoryStores, ownedStores] = await Promise.all([
+    const [territoryStores, ownedStores, allStores] = await Promise.all([
       listStoresForAsms(asms, type ?? undefined),
       listStoresByIds(session.storeIds, type ?? undefined),
+      listStores(type ?? undefined),
     ]);
-    stores = Array.from(new Map([...territoryStores, ...ownedStores].map((store) => [store.id, store])).values());
+    // Also the C&F's own region, what it added, and what it has to confirm.
+    const ownRegion = allStores.filter((store) => territoryMatchesResource(session, store.districtId) || store.createdBy === session.uid || store.approvalCfId === session.uid);
+    stores = Array.from(new Map([...territoryStores, ...ownedStores, ...ownRegion].map((store) => [store.id, store])).values());
   } else if (session.role === "DISTRIBUTOR") {
     const ids = session.distributorIds.length ? session.distributorIds : session.storeIds;
     stores = stores.filter((store) => ids.includes(store.id) || store.ownerUid === session.uid);
@@ -55,7 +59,7 @@ export async function POST(request: Request) {
     }
 
     const isAdmin = session.role === "SUPERADMIN" || session.role === "ADMIN";
-    if (!isAdmin && !["ASM", "DISTRIBUTOR"].includes(session.role)) {
+    if (!isAdmin && !["ASM", "C_AND_F", "DISTRIBUTOR"].includes(session.role)) {
       return NextResponse.json({ message: "Forbidden" }, { status: 403 });
     }
     if (!isAdmin && parsed.data.type !== "DISTRIBUTOR") {
@@ -63,6 +67,9 @@ export async function POST(request: Request) {
     }
     if (session.role === "ASM" && !territoryMatchesResource(session, parsed.data.districtId)) {
       return NextResponse.json({ message: "ASMs can only create distributors in their assigned district" }, { status: 403 });
+    }
+    if (session.role === "C_AND_F" && !(await cfCoversDistrict(session.uid, parsed.data.districtId))) {
+      return NextResponse.json({ message: "You can only add distributors in your own region" }, { status: 403 });
     }
 
     // Admin / ASM forms send the onboarding checklist; when sent it must be complete.
@@ -100,6 +107,22 @@ export async function PATCH(request: Request) {
     // Validate approvalStatus if provided
     if (updates.approvalStatus && !["APPROVED", "REJECTED"].includes(updates.approvalStatus)) {
       return NextResponse.json({ message: "Invalid approvalStatus" }, { status: 400 });
+    }
+
+    // Confirming / rejecting a new distributor goes through one place (it also sends alerts).
+    if (updates.approvalStatus) {
+      const current = (await adminDb.ref("stores/" + storeId).get()).val() as Store | null;
+      if (current?.approvalStatus === "PENDING") {
+        try {
+          await decideDistributor(storeId, updates.approvalStatus, typeof updates.rejectReason === "string" ? updates.rejectReason : null, session);
+        } catch (error) {
+          if (error instanceof DistributorApprovalError) return NextResponse.json({ message: error.message }, { status: error.status });
+          throw error;
+        }
+        delete updates.approvalStatus;
+        delete updates.rejectReason;
+        if (!Object.keys(updates).length) return NextResponse.json({ success: true });
+      }
     }
 
     // Clean allowed fields

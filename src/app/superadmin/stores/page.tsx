@@ -16,6 +16,8 @@ import { EMPTY_ONBOARDING, onboardingProblem, onboardingSummary, type Distributo
 import { PhoneInput } from '@/components/ui/phone-input';
 import { INDIAN_STATES, getDistrictsForState } from '@/lib/indian-districts';
 import { invalidateJson } from '@/lib/client/api-cache';
+import { PendingDistributorsPanel } from '@/components/pending-distributors-panel';
+import { APPROVAL_TONE_CLASS, approvalBadge, creatorText } from '@/lib/distributor-approval';
 
 export default function DistributorsPage() {
   const { isAdmin } = usePortal();
@@ -33,6 +35,9 @@ export default function DistributorsPage() {
   const [wardsLoading, setWardsLoading] = useState(false);
   const [asms, setAsms] = useState<Array<{ uid: string; displayName?: string; phone?: string }>>([]);
   const asmName = (uid?: string | null) => { const asm = asms.find((item) => item.uid === uid); return asm ? asm.displayName || asm.phone || 'ASM' : ''; };
+  const [cfs, setCfs] = useState<Array<{ uid: string; displayName?: string; phone?: string }>>([]);
+  const cfName = (uid?: string | null) => { const cf = cfs.find((item) => item.uid === uid); return cf ? cf.displayName || cf.phone || 'C&F' : ''; };
+  useEffect(() => { fetch('/api/users?role=C_AND_F', { cache: 'no-store' }).then((r) => r.ok ? r.json() : []).then((list) => setCfs(Array.isArray(list) ? list.filter((u: { role?: string }) => u.role === 'C_AND_F') : [])).catch(() => {}); }, []);
   const [search, setSearch] = useState('');
   const shown = useMemo(() => distributors.filter((d) => distributorMatches(d, search, asmName(d.asmId))), [distributors, search, asms]);
 
@@ -153,6 +158,8 @@ export default function DistributorsPage() {
         </Button>
       </div>
 
+      <PendingDistributorsPanel stores={distributors} cfName={cfName} onDone={() => { invalidateJson('/api/stores'); invalidateJson('/api/marketplace'); invalidateJson('/api/dashboard'); load(); }} />
+
       {showForm && (
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
@@ -253,17 +260,16 @@ export default function DistributorsPage() {
                 return <div className="max-w-[220px]"><Badge variant={summary.complete ? 'success' : 'warning'}>{summary.complete ? 'Complete' : 'Pending'}</Badge>{d.onboarding && <p className="mt-1 text-[11px] text-muted-foreground">{summary.text}</p>}</div>;
               }},
               { key: 'approvalStatus', header: 'Status', render: (d) => (
-                <Badge variant={d.approvalStatus === 'APPROVED' ? 'success' : d.approvalStatus === 'REJECTED' ? 'destructive' : 'warning'}>
-                  {d.approvalStatus}
-                </Badge>
+                <div className="max-w-[200px]">
+                  <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-bold ${APPROVAL_TONE_CLASS[approvalBadge(d).tone]}`}>{approvalBadge(d).label}</span>
+                  {d.approvalStatus !== 'APPROVED' && creatorText(d) && <p className="mt-1 text-[11px] text-muted-foreground">{creatorText(d)}</p>}
+                  {d.approvalStatus === 'REJECTED' && d.rejectReason && <p className="mt-1 text-[11px] text-red-600">{d.rejectReason}</p>}
+                </div>
               )},
               { key: 'actions', header: 'Actions', render: (d) => (
                 <div className="flex gap-1">
                   {d.approvalStatus === 'PENDING' && (
-                    <>
-                      <Button size="sm" variant="outline" className="text-green-600 h-8 px-2" onClick={() => handleApproval(d.id, 'APPROVED')}><Check className="h-3 w-3" /></Button>
-                      <Button size="sm" variant="outline" className="text-red-600 h-8 px-2" onClick={() => handleApproval(d.id, 'REJECTED')}><X className="h-3 w-3" /></Button>
-                    </>
+                    <Button size="sm" variant="outline" className="text-green-600 h-8 px-2" title="Confirm" onClick={() => handleApproval(d.id, 'APPROVED')}><Check className="h-3 w-3" /></Button>
                   )}
                   <Button size="sm" variant="outline" className="h-8 px-2" onClick={() => setEditing(d)}><Edit3 className="h-3 w-3" /></Button>
                   {!isAdmin && <Button size="sm" variant="outline" className="text-destructive h-8 px-2" onClick={() => setDeleteDistributorId(d.id)}><Trash2 className="h-3 w-3" /></Button>}

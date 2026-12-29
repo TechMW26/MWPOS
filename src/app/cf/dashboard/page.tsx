@@ -1,5 +1,11 @@
 import { MobileRoleHome } from "@/components/mobile-role-home";
+import { PendingDistributorsBanner } from "@/components/pending-distributors-banner";
 
 export default function CfDashboard() {
-  return <MobileRoleHome role="C_AND_F" />;
+  return (
+    <>
+      <PendingDistributorsBanner />
+      <MobileRoleHome role="C_AND_F" />
+    </>
+  );
 }
