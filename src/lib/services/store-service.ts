@@ -10,6 +10,7 @@ import type { Store, SessionData, UserDistributorMembership } from "@/types/mode
 import type { StoreType } from "@/types";
 import { asmCoversStore, districtTerritoryKey } from "@/lib/auth/authorization";
 import { nextDistributorCode } from "./distributor-code";
+import type { DistributorOnboarding } from "@/lib/distributor-onboarding";
 
 interface CreateStoreInput {
   name: string;
@@ -27,6 +28,7 @@ interface CreateStoreInput {
   ownerPhone?: string | null;
   ownerName?: string | null;
   logoUrl?: string | null;
+  onboarding?: DistributorOnboarding | null;
 }
 
 export async function createStore(input: CreateStoreInput, session: SessionData): Promise<Store> {
@@ -52,6 +54,7 @@ export async function createStore(input: CreateStoreInput, session: SessionData)
     code: input.type === "DISTRIBUTOR" ? await nextDistributorCode() : null,
     // A distributor added by an ASM belongs to that ASM straight away.
     asmId: input.type === "DISTRIBUTOR" && session.role === "ASM" ? session.uid : null,
+    onboarding: input.type === "DISTRIBUTOR" ? input.onboarding ?? null : null,
     ownerUid: owner?.uid ?? null,
     managerUid: null,
     logoUrl: input.logoUrl ?? null,

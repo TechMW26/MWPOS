@@ -12,6 +12,8 @@ import { Select } from "@/components/ui/select";
 import { INDIAN_STATES, getDistrictsForState } from "@/lib/indian-districts";
 import { invalidateJson } from "@/lib/client/api-cache";
 import type { Distributor } from "@/types/models";
+import { OnboardingChecklist } from "@/components/onboarding-checklist";
+import { EMPTY_ONBOARDING, onboardingProblem, type DistributorOnboarding } from "@/lib/distributor-onboarding";
 
 const emptyForm = {
   name: "",
@@ -36,6 +38,7 @@ export default function AsmDistributorsPage() {
   const [search, setSearch] = useState("");
   const [assignedDistrictId, setAssignedDistrictId] = useState("");
   const [form, setForm] = useState(emptyForm);
+  const [onboarding, setOnboarding] = useState<DistributorOnboarding>(EMPTY_ONBOARDING);
   const [wardOptions, setWardOptions] = useState<string[]>([]);
   const [wardsLoading, setWardsLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -93,6 +96,8 @@ export default function AsmDistributorsPage() {
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    const onboardingIssue = onboardingProblem(onboarding);
+    if (onboardingIssue) { setMessage(onboardingIssue); return; }
     setSaving(true);
     setMessage("");
     const districtId = `${form.state}|${form.district}|${form.city}|${form.ward}`;
@@ -115,6 +120,7 @@ export default function AsmDistributorsPage() {
           ownerEmail: null,
           email: null,
           logoUrl: null,
+          onboarding,
         }),
       });
       const payload = await response.json().catch(() => null);
@@ -130,6 +136,7 @@ export default function AsmDistributorsPage() {
       invalidateJson("/api/marketplace");
       invalidateJson("/api/dashboard");
       setForm(emptyForm);
+      setOnboarding(EMPTY_ONBOARDING);
       setOpen(false);
       await load();
     } catch (error) {
@@ -272,6 +279,8 @@ export default function AsmDistributorsPage() {
                   </Field>
                 </div>
               </div>
+
+              <OnboardingChecklist value={onboarding} onChange={setOnboarding} />
 
               {message && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{message}</p>}
               <Button type="submit" size="lg" className="sticky bottom-0 w-full rounded-2xl shadow-lg" disabled={saving || !assignedDistrictId || wardsLoading}>

@@ -3,6 +3,7 @@ import { getSession } from "@/lib/auth/session";
 import { asmCoversStore, requireRole, territoryMatchesResource } from "@/lib/auth/authorization";
 import { listStores, listStoresByIds, listStoresForAsms, createStore, updateStore } from "@/lib/services/store-service";
 import { createStoreSchema } from "@/lib/validation/schemas";
+import { parseOnboarding, type DistributorOnboarding } from "@/lib/distributor-onboarding";
 import { adminDb } from "@/lib/db/admin";
 import type { User, UserDistributorMembership } from "@/types/models";
 
@@ -63,7 +64,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ message: "ASMs can only create distributors in their assigned district" }, { status: 403 });
     }
 
-    const store = await createStore(session.role === "DISTRIBUTOR" ? { ...parsed.data, ownerUid: session.uid } : parsed.data, session);
+    // Admin / ASM forms send the onboarding checklist; when sent it must be complete.
+    let onboarding: DistributorOnboarding | null = null;
+    if (parsed.data.type === "DISTRIBUTOR" && parsed.data.onboarding !== undefined && parsed.data.onboarding !== null) {
+      const checked = parseOnboarding(parsed.data.onboarding);
+      if (!checked.ok) return NextResponse.json({ message: checked.message }, { status: 400 });
+      onboarding = checked.value;
+    }
+    const input = { ...parsed.data, onboarding };
+    const store = await createStore(session.role === "DISTRIBUTOR" ? { ...input, ownerUid: session.uid } : input, session);
     return NextResponse.json(store, { status: 201 });
   } catch (error) {
     return NextResponse.json({ message: error instanceof Error ? error.message : "Failed to create store" }, { status: 500 });
@@ -93,6 +102,11 @@ export async function PATCH(request: Request) {
     const editableFields = ["name", "districtId", "address", "city", "state", "pincode", "phone", "gstin", "ownerUid", "managerUid", "approvalStatus", "isActive"];
     for (const key of editableFields) {
       if (key in updates) allowed[key] = updates[key];
+    }
+    if ("onboarding" in updates && updates.onboarding !== null) {
+      const checked = parseOnboarding(updates.onboarding);
+      if (!checked.ok) return NextResponse.json({ message: checked.message }, { status: 400 });
+      allowed.onboarding = checked.value;
     }
 
     await updateStore(storeId, allowed, session);

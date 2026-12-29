@@ -13,6 +13,8 @@ const idempotencyKey = z.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/, "Inv
 export const createStoreSchema = z.object({
   name: z.string().min(2).max(200),
   type: z.enum(["DISTRIBUTION", "DISTRIBUTOR"]),
+  // Distributor onboarding checklist; checked in detail by parseOnboarding.
+  onboarding: z.unknown().optional(),
   districtId: z.string().min(1).nullable().optional(),
   address: z.string().min(5).max(500),
   city: z.string().min(1).max(100),

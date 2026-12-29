@@ -73,6 +73,7 @@ export interface Distributor {
   districtId: string;
   code?: string | null;
   asmId?: string | null;
+  onboarding?: import("@/lib/distributor-onboarding").DistributorOnboarding | null;
   ownerUid: string | null;
   logoUrl: string | null;
   address: string;
@@ -100,6 +101,8 @@ export interface Store {
   code?: string | null;
   // ASM this distributor is assigned to (null = follows the district)
   asmId?: string | null;
+  // Agreement / documents / security cheque / payment terms (distributors only)
+  onboarding?: import("@/lib/distributor-onboarding").DistributorOnboarding | null;
   ownerUid: string | null;
   managerUid: string | null;
   logoUrl: string | null;
