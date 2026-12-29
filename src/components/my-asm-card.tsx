@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { PhoneIcon, UserCircleIcon } from "@phosphor-icons/react";
 
-type MyAsm = { code: string | null; storeName: string | null; assigned: boolean; asms: { name: string; phone: string | null }[] };
+type MyAsm = { code: string | null; storeName: string | null; assigned: boolean; asms: { name: string; phone: string | null; altPhone?: string | null }[] };
 
 // "Your ASM" card on the distributor home: who looks after you + call button.
 export function MyAsmCard() {
@@ -31,6 +31,7 @@ export function MyAsmCard() {
         <span className="min-w-0 flex-1">
           <span className="block truncate font-bold text-slate-900">{asm.name}</span>
           <span className="block text-sm text-slate-500">{asm.phone ?? "No phone number"}</span>
+          {asm.altPhone && <a href={`tel:${asm.altPhone}`} className="block text-xs font-semibold text-blue-700">Alternate: {asm.altPhone}</a>}
         </span>
         {asm.phone && <a href={`tel:${asm.phone}`} className="dx-press flex shrink-0 items-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 text-sm font-bold text-white"><PhoneIcon className="h-4 w-4" weight="fill" />Call</a>}
       </div>)}

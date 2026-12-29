@@ -17,13 +17,14 @@ import { SkuQuantitySheet } from "@/components/sku-quantity-sheet";
 import { useOrderCart } from "@/lib/hooks/use-order-cart";
 import { useToast } from "@/lib/hooks/use-toast";
 import { getJson, invalidateJson } from "@/lib/client/api-cache";
+import { withStorePrices, type PriceRule } from "@/lib/pricing/price-rules";
 import { getCartQuantityLabel, getPiecesPerBox } from "@/lib/cart/order-cart";
 import { formatCurrency } from "@/lib/utils";
 import type { Product, ProductSku, Store as StoreModel } from "@/types/models";
 
 type PaymentOption = "PAY_LATER" | "PAID_ONLINE" | "PAID_CHEQUE";
 type Step = "products" | "review";
-type MarketplaceData = { products: Product[]; skus: ProductSku[]; stores: StoreModel[] };
+type MarketplaceData = { products: Product[]; skus: ProductSku[]; stores: StoreModel[]; priceRules?: PriceRule[]; regionHidden?: Record<string, string[]> };
 
 export function AsmOrderPos({ mode = "asm" }: { mode?: "asm" | "cf" }) {
   const router = useRouter();
@@ -52,6 +53,8 @@ export function AsmOrderPos({ mode = "asm" }: { mode?: "asm" | "cf" }) {
           products: Array.isArray(payload.products) ? payload.products : [],
           skus: Array.isArray(payload.skus) ? payload.skus : [],
           stores: Array.isArray(payload.stores) ? payload.stores : [],
+          priceRules: Array.isArray(payload.priceRules) ? payload.priceRules : [],
+          regionHidden: payload.regionHidden && typeof payload.regionHidden === "object" ? payload.regionHidden : {},
         };
         setData(clean);
         setError("");
@@ -74,13 +77,26 @@ export function AsmOrderPos({ mode = "asm" }: { mode?: "asm" | "cf" }) {
   const productsById = useMemo(() => new Map(data.products.map((product) => [product.id, product])), [data.products]);
   const cartBySku = useMemo(() => new Map(cart.items.map((item) => [item.skuId, item])), [cart.items]);
   const selectedStore = data.stores.find((store) => store.id === selectedDistributor);
+  // Price list of the chosen distributor (state / district / its own price).
+  // ...and only the products sold in that distributor's region.
+  const pricedSkus = useMemo(() => {
+    const hidden = new Set(selectedStore ? data.regionHidden?.[selectedStore.id] ?? [] : []);
+    return withStorePrices(data.skus, selectedStore, data.priceRules).filter((sku) => !hidden.has(sku.id));
+  }, [data.skus, selectedStore, data.priceRules, data.regionHidden]);
   const filteredSkus = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return data.skus.filter((sku) => {
+    return pricedSkus.filter((sku) => {
       const product = productsById.get(sku.productId);
       return !query || `${product?.name || ""} ${product?.brand || ""} ${sku.sku} ${sku.unit}`.toLowerCase().includes(query);
     });
-  }, [data.skus, productsById, search]);
+  }, [pricedSkus, productsById, search]);
+
+  // Switching distributor: items already in the cart take that distributor's price.
+  const { reprice } = cart;
+  useEffect(() => {
+    if (!cart.ready || !selectedStore) return;
+    reprice(new Map(pricedSkus.map((sku) => [sku.id, Math.max(0, Math.round(Number(sku.sellingPrice) || 0))])));
+  }, [cart.ready, selectedStore, pricedSkus, reprice]);
 
   function chooseDistributor(id: string) {
     setSelectedDistributor(id);

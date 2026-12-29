@@ -3,10 +3,10 @@
 import { useEffect } from 'react';
 import { AlertTriangle, Loader2, Plus, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { INDIAN_STATES, getDistrictsForState } from '@/lib/indian-districts';
+import type { SalesRegion } from '@/lib/regions/region-types';
 
 export type RegionConflict = { region: string; label: string; uid: string; name: string };
-export type RegionRow = { key: number; state: string; district: string };
+export type RegionRow = { key: number; state: string; regionId: string };
 
 type CreateResult =
   | { ok: true; user: Record<string, unknown> & { region?: Record<string, unknown> | null } }
@@ -80,34 +80,51 @@ export function RegionTakeoverDialog({ open, role, newName, conflicts, busy, onY
   </div>;
 }
 
-// State + District rows (a region). Used where a C&F (or ASM) is created.
-export function RegionPicker({ rows, onChange }: { rows: RegionRow[]; onChange: (rows: RegionRow[]) => void }) {
+// State -> Region rows. Used where an ASM or C&F is created: their territory
+// becomes all districts of the chosen regions.
+export function RegionPicker({ rows, onChange, regions, manageHref }: { rows: RegionRow[]; onChange: (rows: RegionRow[]) => void; regions: SalesRegion[]; manageHref: string }) {
   const update = (key: number, patch: Partial<RegionRow>) => onChange(rows.map((row) => row.key === key ? { ...row, ...patch } : row));
+  const states = Array.from(new Set(regions.map((region) => region.state))).sort();
+  if (regions.length === 0) {
+    return <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+      No regions yet. First create a region (State, its name and its districts) in <a href={manageHref} className="font-bold underline">Regions</a>, then add the person here.
+    </div>;
+  }
   return <div className="space-y-3">
     <div className="flex items-center justify-between">
       <p className="text-sm font-semibold">Regions ({rows.length})</p>
-      <Button type="button" variant="outline" size="sm" onClick={() => onChange([...rows, { key: Date.now(), state: '', district: '' }])}><Plus className="mr-1 h-3.5 w-3.5" />Add region</Button>
+      <Button type="button" variant="outline" size="sm" onClick={() => onChange([...rows, { key: Date.now(), state: '', regionId: '' }])}><Plus className="mr-1 h-3.5 w-3.5" />Add region</Button>
     </div>
-    {rows.map((row, index) => <div key={row.key} className="grid grid-cols-[1fr_1fr_auto] items-end gap-2 rounded-md border bg-muted/20 p-3">
-      <div>
-        <label className="mb-1 block text-xs font-medium">State {index + 1}</label>
-        <select className="flex h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={row.state} onChange={(event) => update(row.key, { state: event.target.value, district: '' })}>
-          <option value="">Select state</option>
-          {INDIAN_STATES.map((state) => <option key={state} value={state}>{state}</option>)}
-        </select>
-      </div>
-      <div>
-        <label className="mb-1 block text-xs font-medium">District</label>
-        <select className="flex h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={row.district} disabled={!row.state} onChange={(event) => update(row.key, { district: event.target.value })}>
-          <option value="">{row.state ? 'Select district' : 'Select state first'}</option>
-          {getDistrictsForState(row.state).map((district) => <option key={district} value={district}>{district}</option>)}
-        </select>
-      </div>
-      <Button type="button" variant="ghost" size="sm" className="h-9 w-9 p-0 text-destructive" disabled={rows.length === 1} onClick={() => onChange(rows.filter((item) => item.key !== row.key))} aria-label="Remove region"><Trash2 className="h-4 w-4" /></Button>
-    </div>)}
+    {rows.map((row, index) => {
+      const region = regions.find((item) => item.id === row.regionId);
+      const chosenElsewhere = new Set(rows.filter((item) => item.key !== row.key).map((item) => item.regionId));
+      return <div key={row.key} className="space-y-2 rounded-md border bg-muted/20 p-3">
+        <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
+          <div>
+            <label className="mb-1 block text-xs font-medium">State {index + 1}</label>
+            <select className="flex h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={row.state} onChange={(event) => update(row.key, { state: event.target.value, regionId: '' })}>
+              <option value="">Select state</option>
+              {states.map((state) => <option key={state} value={state}>{state}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium">Region</label>
+            <select className="flex h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={row.regionId} disabled={!row.state} onChange={(event) => update(row.key, { regionId: event.target.value })}>
+              <option value="">{row.state ? 'Select region' : 'Select state first'}</option>
+              {regions.filter((item) => item.state === row.state && !chosenElsewhere.has(item.id)).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+          </div>
+          <Button type="button" variant="ghost" size="sm" className="h-9 w-9 p-0 text-destructive" disabled={rows.length === 1} onClick={() => onChange(rows.filter((item) => item.key !== row.key))} aria-label="Remove region"><Trash2 className="h-4 w-4" /></Button>
+        </div>
+        {region && <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="text-muted-foreground">Districts:</span>
+          {region.districts.map((district) => <span key={district} className="rounded-full bg-background px-2 py-0.5 font-medium ring-1 ring-border">{district}</span>)}
+        </div>}
+      </div>;
+    })}
   </div>;
 }
 
-export function regionRowsToLocations(rows: RegionRow[]) {
-  return rows.filter((row) => row.state && row.district).map((row) => ({ state: row.state, district: row.district, ward: '', districtId: `${row.state}|${row.district}` }));
+export function regionRowsToIds(rows: RegionRow[]): string[] {
+  return Array.from(new Set(rows.map((row) => row.regionId).filter(Boolean)));
 }

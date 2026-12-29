@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { DataTable } from '@/components/ui/data-table';
 import { Badge } from '@/components/ui/badge';
@@ -9,8 +9,10 @@ import { Input } from '@/components/ui/input';
 import { ConfirmDialog, Modal } from '@/components/ui/modal';
 import { UserPlus, Loader2, X, Check, Trash2, Edit3 } from 'lucide-react';
 import { useRealtimeList } from '@/lib/hooks/use-realtime-list';
+import { usePortal } from '@/lib/client/use-portal';
 import { PhoneInput } from '@/components/ui/phone-input';
-import { createUserChecked, regionResultText, RegionPicker, regionRowsToLocations, RegionTakeoverDialog, type RegionConflict, type RegionRow } from '@/components/region-takeover';
+import type { SalesRegion } from '@/lib/regions/region-types';
+import { createUserChecked, regionResultText, RegionPicker, regionRowsToIds, RegionTakeoverDialog, type RegionConflict, type RegionRow } from '@/components/region-takeover';
 
 const roleColors: Record<string, "default" | "success" | "warning" | "destructive" | "outline"> = {
   SUPERADMIN: "destructive", ADMIN: "default", ASM: "warning", C_AND_F: "outline", DISTRIBUTOR: "success",
@@ -18,32 +20,38 @@ const roleColors: Record<string, "default" | "success" | "warning" | "destructiv
 
 export default function UsersPage() {
   const [showAddUser, setShowAddUser] = useState(false);
-  const [addForm, setAddForm] = useState({ phone: '', phoneCode: '+91', displayName: '', role: 'ASM' });
+  const [addForm, setAddForm] = useState({ phone: '', phoneCode: '+91', displayName: '', role: 'ASM', altPhone: '' });
   const [adding, setAdding] = useState(false);
   // ASM / C&F get regions (State + District). One region = one ASM and one C&F.
-  const [regionRows, setRegionRows] = useState<RegionRow[]>([{ key: 1, state: '', district: '' }]);
+  const [regionRows, setRegionRows] = useState<RegionRow[]>([{ key: 1, state: '', regionId: '' }]);
+  const [salesRegions, setSalesRegions] = useState<SalesRegion[]>([]);
+  useEffect(() => { fetch('/api/regions?lite=1', { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((d) => setSalesRegions(Array.isArray(d?.regions) ? d.regions : [])).catch(() => {}); }, []);
   const [takeover, setTakeover] = useState<{ body: Record<string, unknown>; conflicts: RegionConflict[] } | null>(null);
   const [takeoverBusy, setTakeoverBusy] = useState(false);
   const needsRegion = addForm.role === 'ASM' || addForm.role === 'C_AND_F';
   const [actionMsg, setActionMsg] = useState('');
   const [editingUser, setEditingUser] = useState<any>(null);
   const [deleteUserId, setDeleteUserId] = useState<string | null>(null);
-  const [editForm, setEditForm] = useState({ phone: '', phoneCode: '+91', displayName: '', role: 'ASM', approvalStatus: '', districtId: '', cfId: '', avatarUrl: '', isActive: true });
+  const [editForm, setEditForm] = useState({ phone: '', phoneCode: '+91', displayName: '', role: 'ASM', approvalStatus: '', districtId: '', cfId: '', avatarUrl: '', isActive: true, altPhone: '' });
 
-  const { data: users, loading, error, live } = useRealtimeList({ path: 'users', fallbackUrl: '/api/users' });
+  const { data: allUsers, loading, error, live } = useRealtimeList({ path: 'users', fallbackUrl: '/api/users' });
+  const { base, isAdmin } = usePortal();
+  // Admin only manages ASM, C&F and Distributor users; other accounts are not shown.
+  const users = isAdmin ? allUsers.filter((u: any) => ['ASM', 'C_AND_F', 'DISTRIBUTOR'].includes(u.role)) : allUsers;
 
   async function handleAddUser(e: React.FormEvent) {
     e.preventDefault();
     if (!addForm.phone) { setActionMsg('Phone number required'); return; }
-    const locations = needsRegion ? regionRowsToLocations(regionRows) : [];
-    if (needsRegion && (locations.length === 0 || locations.length !== regionRows.length)) { setActionMsg('Choose State and District for every region'); return; }
+    const regionIds = needsRegion ? regionRowsToIds(regionRows) : [];
+    if (needsRegion && (regionIds.length === 0 || regionIds.length !== regionRows.length)) { setActionMsg('Choose State and Region for every row'); return; }
     setAdding(true); setActionMsg('');
     try {
       const body: Record<string, unknown> = {
         phone: `${addForm.phoneCode} ${addForm.phone}`,
         displayName: addForm.displayName || addForm.phone,
         role: addForm.role,
-        ...(needsRegion ? { districtId: locations[0]!.districtId, locations } : {}),
+        ...(addForm.altPhone.trim() ? { altPhone: addForm.altPhone.trim() } : {}),
+        ...(needsRegion ? { regionIds } : {}),
       };
       const result = await createUserChecked(body);
       if (!result.ok) { setTakeover({ body, conflicts: result.conflicts }); return; }
@@ -56,8 +64,8 @@ export default function UsersPage() {
   function finishAddUser(role: string, region: Record<string, unknown> | null | undefined) {
     setActionMsg(['User created successfully', regionResultText(role, region)].filter(Boolean).join(' \u00B7 '));
     setShowAddUser(false);
-    setAddForm({ phone: '', phoneCode: '+91', displayName: '', role: 'ASM' });
-    setRegionRows([{ key: Date.now(), state: '', district: '' }]);
+    setAddForm({ phone: '', phoneCode: '+91', displayName: '', role: 'ASM', altPhone: '' });
+    setRegionRows([{ key: Date.now(), state: '', regionId: '' }]);
   }
 
   async function confirmTakeover() {
@@ -97,12 +105,13 @@ export default function UsersPage() {
       cfId: user.cfId || '',
       avatarUrl: user.avatarUrl || '',
       isActive: user.isActive,
+      altPhone: user.altPhone || '',
     });
   }
 
   async function handleEditSave() {
     if (!editingUser) return;
-    await fetch('/api/users', {
+    const response = await fetch('/api/users', {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         uid: editingUser.uid,
@@ -115,8 +124,14 @@ export default function UsersPage() {
         cfId: editForm.cfId || null,
         avatarUrl: editForm.avatarUrl || null,
         isActive: editForm.isActive,
+        altPhone: editForm.altPhone.trim() || null,
       }),
     });
+    if (!response.ok) {
+      const data = await response.json().catch(() => null);
+      setActionMsg('Error: ' + (data?.message || 'Could not update user'));
+      return;
+    }
     setActionMsg('User updated');
     setEditingUser(null);
   }
@@ -153,6 +168,11 @@ export default function UsersPage() {
                 />
               </div>
               <div>
+                <label className="text-sm font-medium block mb-1">Alternate mobile <span className="font-normal text-muted-foreground">(optional, for calls only)</span></label>
+                <Input type="tel" inputMode="tel" placeholder="98765 43210" value={addForm.altPhone}
+                  onChange={e => setAddForm({ ...addForm, altPhone: e.target.value })} />
+              </div>
+              <div>
                 <label className="text-sm font-medium block mb-1">Display Name</label>
                 <Input placeholder="John Doe" value={addForm.displayName}
                   onChange={e => setAddForm({ ...addForm, displayName: e.target.value })} />
@@ -164,12 +184,12 @@ export default function UsersPage() {
                   <option value="ASM">ASM (Area Sales Manager)</option>
                   <option value="C_AND_F">C&amp;F (Carry &amp; Forward)</option>
                   <option value="DISTRIBUTOR">Distributor Owner</option>
-                  <option value="ADMIN">Admin</option>
-                  <option value="SUPERADMIN">Superadmin</option>
+                  {!isAdmin && <option value="ADMIN">Admin</option>}
+                  {!isAdmin && <option value="SUPERADMIN">Superadmin</option>}
                 </select>
               </div>
               {needsRegion && <div className="border-t pt-4">
-                <RegionPicker rows={regionRows} onChange={setRegionRows} />
+                <RegionPicker rows={regionRows} onChange={setRegionRows} regions={salesRegions} manageHref={`${base}/regions`} />
                 <p className="mt-2 text-xs text-muted-foreground">One region can have only one {addForm.role === 'ASM' ? 'ASM' : 'C&F'}. {addForm.role === 'ASM' ? 'The C&F of this region is linked automatically.' : 'ASMs of this region are linked automatically.'}</p>
               </div>}
               <Button className="w-full sm:w-auto" type="submit" disabled={adding}>
@@ -195,13 +215,17 @@ export default function UsersPage() {
               />
             </div>
             <div>
+              <label className="text-sm font-medium block mb-1">Alternate mobile <span className="font-normal text-muted-foreground">(for calls only)</span></label>
+              <Input type="tel" inputMode="tel" placeholder="Optional" value={editForm.altPhone} onChange={e => setEditForm({ ...editForm, altPhone: e.target.value })} />
+            </div>
+            <div>
               <label className="text-sm font-medium block mb-1">Role</label>
               <select className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={editForm.role} onChange={e => setEditForm({ ...editForm, role: e.target.value })}>
                 <option value="ASM">ASM</option>
                 <option value="C_AND_F">C&amp;F</option>
                 <option value="DISTRIBUTOR">Distributor</option>
-                <option value="ADMIN">Admin</option>
-                <option value="SUPERADMIN">Superadmin</option>
+                {!isAdmin && <option value="ADMIN">Admin</option>}
+                {!isAdmin && <option value="SUPERADMIN">Superadmin</option>}
               </select>
             </div>
             <div>
@@ -246,7 +270,7 @@ export default function UsersPage() {
       ) : (
         <Card><CardHeader><CardTitle>All Users ({users.length})</CardTitle></CardHeader><CardContent>
           <DataTable data={users} columns={[
-            { key: 'phone', header: 'Phone', render: (u) => u.phone || '—' },
+            { key: 'phone', header: 'Phone', render: (u) => <div><p>{u.phone || '\u2014'}</p>{u.altPhone && <a href={`tel:${u.altPhone}`} className="text-xs text-primary hover:underline">Alt: {u.altPhone}</a>}</div> },
             { key: 'displayName', header: 'Name' },
             { key: 'role', header: 'Role', render: (u) => (
               <select className="h-8 rounded border px-2 text-xs font-medium bg-background" value={u.role}
@@ -254,8 +278,8 @@ export default function UsersPage() {
                 <option value="ASM">ASM</option>
                 <option value="C_AND_F">C&amp;F</option>
                 <option value="DISTRIBUTOR">Distributor</option>
-                <option value="ADMIN">Admin</option>
-                <option value="SUPERADMIN">Superadmin</option>
+                {!isAdmin && <option value="ADMIN">Admin</option>}
+                {!isAdmin && <option value="SUPERADMIN">Superadmin</option>}
               </select>
             )},
             { key: 'approvalStatus', header: 'Approval', render: (u) => u.approvalStatus
@@ -275,7 +299,7 @@ export default function UsersPage() {
             { key: 'actions', header: '', render: (u) => (
               <div className="flex gap-1">
                 <Button size="sm" variant="ghost" className="h-7 px-1.5" onClick={() => openEdit(u)}><Edit3 className="h-3 w-3" /></Button>
-                <Button size="sm" variant="ghost" className="h-7 px-1.5 text-destructive" onClick={() => setDeleteUserId(u.uid)}><Trash2 className="h-3 w-3" /></Button>
+                {!isAdmin && <Button size="sm" variant="ghost" className="h-7 px-1.5 text-destructive" onClick={() => setDeleteUserId(u.uid)}><Trash2 className="h-3 w-3" /></Button>}
               </div>
             )},
           ]} emptyMessage="No users found. Click 'Add User' to create one." />

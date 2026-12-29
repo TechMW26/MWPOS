@@ -2,6 +2,10 @@
 // Order Service — B2B Order lifecycle management
 // ============================================================
 
+import { listPriceRules } from "@/lib/services/price-service";
+import { resolvePrice } from "@/lib/pricing/price-rules";
+import { listSalesRegions } from "@/lib/services/sales-region-service";
+import { regionForDistrictId } from "@/lib/regions/region-types";
 import { adminDb } from "@/lib/db/admin";
 import { v4 as uuidv4 } from "uuid";
 import { reserveInventory, releaseInventoryReservation, fulfillFromReserved, receiveInventory } from "./inventory-service";
@@ -115,6 +119,31 @@ async function getSkuPricingMap(skuIds: string[]): Promise<Map<string, SkuPricin
   return pricingBySkuId;
 }
 
+// Regional price (this distributor > its district > its state) replaces the
+// SKU's normal price. Same rule the screens use, so the bill matches the screen.
+async function applyRegionalPrices(pricingBySkuId: Map<string, SkuPricing>, storeId: string) {
+  const [storeSnap, rules] = await Promise.all([adminDb.ref(`stores/${storeId}`).get(), listPriceRules()]);
+  if (!rules.length) return;
+  const store = storeSnap.val() as { state?: string | null; districtId?: string | null } | null;
+  if (!store) return;
+  for (const [skuId, pricing] of pricingBySkuId) {
+    const resolved = resolvePrice(skuId, pricing.sellingPrice, { id: storeId, state: store.state, districtId: store.districtId }, rules);
+    if (resolved.scope !== "BASE") pricingBySkuId.set(skuId, { ...pricing, sellingPrice: resolved.pricePaise });
+  }
+}
+
+// Products switched off for the distributor's region cannot be ordered there.
+async function assertSoldInRegion(pricingBySkuId: Map<string, SkuPricing>, storeId: string) {
+  const [storeSnap, regions] = await Promise.all([adminDb.ref(`stores/${storeId}`).get(), listSalesRegions()]);
+  if (!regions.length) return;
+  const store = storeSnap.val() as { districtId?: string | null } | null;
+  const region = regionForDistrictId(regions, store?.districtId);
+  if (!region?.hiddenSkus) return;
+  for (const [skuId, pricing] of pricingBySkuId) {
+    if (region.hiddenSkus[skuId]) throw new Error(`${pricing.productName} (${pricing.sku}) is not sold in ${region.name}. Remove it from the order.`);
+  }
+}
+
 async function getCfIdForDistributor(distributor: Distributor): Promise<string | null> {
   // A directly assigned ASM decides the C&F.
   const assignedAsmId = (distributor as Distributor & { asmId?: string | null }).asmId;
@@ -226,6 +255,8 @@ export async function createOrder(input: CreateOrderInput, session: SessionData)
   let subtotalPaise = 0;
   let taxPaise = 0;
   const pricingBySkuId = await getSkuPricingMap(input.items.map((item) => item.skuId));
+  await applyRegionalPrices(pricingBySkuId, input.distributorId);
+  await assertSoldInRegion(pricingBySkuId, input.distributorId);
 
   for (const item of input.items) {
     const pricing = pricingBySkuId.get(item.skuId);

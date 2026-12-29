@@ -10,10 +10,12 @@ import { Modal } from '@/components/ui/modal';
 import { Check, X, UserPlus, Loader2, ExternalLink, Plus, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRealtimeList } from '@/lib/hooks/use-realtime-list';
+import { usePortal } from '@/lib/client/use-portal';
 import { PhoneInput } from '@/components/ui/phone-input';
 import { INDIAN_STATES, getDistrictsForState } from '@/lib/indian-districts';
 import type { District, ASMLocation } from '@/types/models';
-import { createUserChecked, regionResultText, RegionTakeoverDialog, type RegionConflict } from '@/components/region-takeover';
+import { createUserChecked, regionResultText, RegionPicker, regionRowsToIds, RegionTakeoverDialog, type RegionConflict, type RegionRow } from '@/components/region-takeover';
+import type { SalesRegion } from '@/lib/regions/region-types';
 
 interface LocationRow {
   key: number; // React key
@@ -23,8 +25,19 @@ interface LocationRow {
   districtId: string;
 }
 
+const formatRupees = (paise: number) => `\u20B9${Math.round(paise / 100).toLocaleString('en-IN')}`;
+
 export default function AsmPage() {
   const [showAdd, setShowAdd] = useState(false);
+  const { base } = usePortal();
+  // ASM territory = State -> Region (all districts of the region).
+  const [regionRows, setRegionRows] = useState<RegionRow[]>([{ key: 1, state: '', regionId: '' }]);
+  const [salesRegions, setSalesRegions] = useState<SalesRegion[]>([]);
+  const [addAltPhone, setAddAltPhone] = useState('');
+  useEffect(() => { fetch('/api/regions?lite=1', { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((d) => setSalesRegions(Array.isArray(d?.regions) ? d.regions : [])).catch(() => {}); }, []);
+  // Numbers per ASM (last 30 days) for the list.
+  const [asmStats, setAsmStats] = useState<Record<string, { distributors: number; orders30: number; value30: number; pending: number; lastOrderAt: string | null }>>({});
+  useEffect(() => { fetch('/api/admin/team-stats', { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((d) => setAsmStats(d?.asmStats ?? {})).catch(() => {}); }, []);
   // Region already has an ASM: hold the form data until Superadmin says Yes / No.
   const [takeover, setTakeover] = useState<{ body: Record<string, unknown>; conflicts: RegionConflict[] } | null>(null);
   const [takeoverBusy, setTakeoverBusy] = useState(false);
@@ -112,22 +125,16 @@ export default function AsmPage() {
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
     if (!addPhone) { setActionMsg('Phone number required'); return; }
-    const incomplete = locations.find(l => !l.state || !l.district || !l.ward);
-    if (incomplete) { setActionMsg('All locations must have State, District and Ward'); return; }
+    const regionIds = regionRowsToIds(regionRows);
+    if (regionIds.length === 0 || regionIds.length !== regionRows.length) { setActionMsg('Choose State and Region for every row'); return; }
     setAdding(true); setActionMsg('');
     try {
-      const asmLocations: ASMLocation[] = locations.map(l => ({
-        state: l.state,
-        district: l.district,
-        ward: l.ward,
-        districtId: `${l.state}|${l.district}|${l.ward}`,
-      }));
       const body = {
         phone: `${addPhoneCode} ${addPhone}`,
         displayName: addName || addPhone,
         role: 'ASM',
-        districtId: asmLocations.length > 0 ? asmLocations[0]!.districtId : '',
-        locations: asmLocations,
+        regionIds,
+        ...(addAltPhone.trim() ? { altPhone: addAltPhone.trim() } : {}),
       };
       const result = await createUserChecked(body);
       if (!result.ok) { setTakeover({ body, conflicts: result.conflicts }); return; }
@@ -138,10 +145,8 @@ export default function AsmPage() {
 
   function finishAdd(region: Record<string, unknown> | null | undefined) {
     setActionMsg(['ASM created', regionResultText('ASM', region)].filter(Boolean).join(' \u00B7 '));
-    setShowAdd(false); setAddPhone(''); setAddPhoneCode('+91'); setAddName('');
-    setLocations([{ key: locationCounter, state: '', district: '', ward: '', districtId: '' }]);
-    setLocationCounter(c => c + 1);
-    setAreaCache({});
+    setShowAdd(false); setAddPhone(''); setAddPhoneCode('+91'); setAddName(''); setAddAltPhone('');
+    setRegionRows([{ key: Date.now(), state: '', regionId: '' }]);
   }
 
   async function confirmTakeover() {
@@ -202,61 +207,18 @@ export default function AsmPage() {
                 </div>
               </div>
 
+              <div>
+                <label className="text-sm font-medium block mb-1">Alternate mobile <span className="font-normal text-muted-foreground">(optional, for calls only)</span></label>
+                <Input type="tel" inputMode="tel" placeholder="98765 43210" value={addAltPhone} onChange={e => setAddAltPhone(e.target.value)} />
+              </div>
+
               <div className="border-t pt-4">
-                <div className="flex items-center justify-between mb-3">
-                  <p className="text-sm font-semibold">Territory Locations ({locations.length})</p>
-                  <Button type="button" variant="outline" size="sm" onClick={addLocation}>
-                    <Plus className="h-3.5 w-3.5 mr-1" /> Add Location
-                  </Button>
-                </div>
-                {locations.map((loc, idx) => (
-                  <div key={loc.key} className="rounded-md border bg-muted/20 p-3 mb-3">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs font-medium text-muted-foreground">Location {idx + 1}</span>
-                      {locations.length > 1 && (
-                        <Button type="button" variant="ghost" size="sm" className="h-6 w-6 p-0 text-destructive" onClick={() => removeLocation(loc.key)}>
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      )}
-                    </div>
-                    <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                      <div>
-                        <label className="text-xs font-medium block mb-1">State</label>
-                        <select className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
-                          value={loc.state}
-                          onChange={e => updateLocation(loc.key, { state: e.target.value, district: '', ward: '', districtId: '' })}
-                          required>
-                          <option value="">Select State *</option>
-                          {INDIAN_STATES.map(s => <option key={s} value={s}>{s}</option>)}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="text-xs font-medium block mb-1">District</label>
-                        <select className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
-                          value={loc.district}
-                          onChange={e => updateLocation(loc.key, { district: e.target.value, ward: '', districtId: '' })}
-                          required disabled={!loc.state}>
-                          <option value="">{loc.state ? 'Select District *' : 'Select state'}</option>
-                          {getDistrictsForLocation(loc.state).map(d => <option key={d} value={d}>{d}</option>)}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="text-xs font-medium block mb-1">Ward</label>
-                        <select className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
-                          value={loc.ward}
-                          onChange={e => updateLocation(loc.key, { ward: e.target.value, districtId: `${loc.state}|${loc.district}|${e.target.value}` })}
-                          required disabled={!loc.district}>
-                          <option value="">{areasLoading[`${loc.state}||${loc.district}`] ? 'Loading...' : loc.district ? 'Select Ward *' : 'Select district'}</option>
-                          {getWardOptionsForLocation(loc.state, loc.district).map(w => <option key={w.id} value={w.name}>{w.name}</option>)}
-                        </select>
-                      </div>
-                    </div>
-                  </div>
-                ))}
+                <RegionPicker rows={regionRows} onChange={setRegionRows} regions={salesRegions} manageHref={`${base}/regions`} />
+                <p className="mt-2 text-xs text-muted-foreground">The ASM looks after every district of the chosen regions. The C&amp;F of the region is linked automatically.</p>
               </div>
 
               <p className="text-xs text-muted-foreground">New ASM will be active immediately when created by an admin.</p>
-              <Button className="w-full sm:w-auto" type="submit" disabled={adding || !addPhone || locations.some(l => !l.state || !l.district || !l.ward)}>
+              <Button className="w-full sm:w-auto" type="submit" disabled={adding || !addPhone || regionRowsToIds(regionRows).length !== regionRows.length}>
                 {adding && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
                 {adding ? 'Creating...' : 'Create ASM'}
               </Button>
@@ -299,14 +261,31 @@ export default function AsmPage() {
             <CardContent>
               <DataTable data={managers} columns={[
                 { key: 'displayName', header: 'Name', render: (m) => (
-                  <Link href={`/superadmin/store-managers/${m.uid}`} className="text-blue-600 hover:underline font-medium flex items-center gap-1">
+                  <Link href={`${base}/store-managers/${m.uid}`} className="text-blue-600 hover:underline font-medium flex items-center gap-1">
                     {m.displayName || m.phone} <ExternalLink className="h-3 w-3" />
                   </Link>
                 )},
-                { key: 'phone', header: 'Phone', render: (m) => m.phone || '—' },
+                { key: 'phone', header: 'Phone', render: (m) => (
+                  <div>
+                    <div>{m.phone || '-'}</div>
+                    {m.altPhone && <a href={`tel:${m.altPhone}`} className="text-xs text-blue-600 hover:underline">Alt: {m.altPhone}</a>}
+                  </div>
+                )},
                 { key: 'districtId', header: 'District', render: (m) => {
                   const district = districtById.get(m.districtId);
                   return district ? `${district.name} (${district.city})` : m.districtId || '—';
+                }},
+                { key: 'stats', header: 'Last 30 days', render: (m) => {
+                  const st = asmStats[m.uid];
+                  if (!st) return <span className="text-xs text-muted-foreground">-</span>;
+                  return (
+                    <div className="flex flex-wrap gap-1 text-xs font-semibold">
+                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700">{st.distributors} dist.</span>
+                      <span className="rounded-full bg-blue-50 px-2 py-0.5 text-blue-700">{st.orders30} orders</span>
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-700">{formatRupees(st.value30)}</span>
+                      {st.pending > 0 && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-700">{st.pending} pending</span>}
+                    </div>
+                  );
                 }},
                 { key: 'approvalStatus', header: 'Status', render: (m) => {
                   const s = m.approvalStatus;

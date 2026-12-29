@@ -10,10 +10,13 @@ import { Modal } from '@/components/ui/modal';
 import { StatCard } from '@/components/ui/stat-card';
 import { CheckSquare, Edit3, Loader2, Square, Users } from 'lucide-react';
 import { PhoneInput } from '@/components/ui/phone-input';
+import Link from 'next/link';
+import { usePortal } from '@/lib/client/use-portal';
 
 interface UserRow extends Record<string, unknown> {
   uid: string;
   phone: string | null;
+  altPhone?: string | null;
   displayName: string;
   role: string;
   approvalStatus: string | null;
@@ -22,6 +25,9 @@ interface UserRow extends Record<string, unknown> {
   cfId: string | null;
   createdAt: string;
 }
+
+type CfStat = { asms: number; distributors: number; orders30: number; value30: number; pending: number; waiting: number; lastOrderAt: string | null };
+const formatRupees = (paise: number) => `\u20B9${Math.round(paise / 100).toLocaleString('en-IN')}`;
 
 const emptyEdit = { phone: '', phoneCode: '+91', displayName: '', approvalStatus: '', districtId: '', avatarUrl: '', isActive: true };
 
@@ -34,6 +40,9 @@ export default function CfsPage() {
   const [editForm, setEditForm] = useState(emptyEdit);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
+  const { base } = usePortal();
+  const [cfStats, setCfStats] = useState<Record<string, CfStat>>({});
+  useEffect(() => { fetch('/api/admin/team-stats', { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((d) => setCfStats(d?.cfStats ?? {})).catch(() => {}); }, []);
 
   async function load() {
     setLoading(true);
@@ -166,11 +175,33 @@ export default function CfsPage() {
         <CardHeader><CardTitle>All C&amp;F Users ({cfs.length})</CardTitle></CardHeader>
         <CardContent>
           <DataTable data={cfs} columns={[
-            { key: 'displayName', header: 'Name' },
-            { key: 'phone', header: 'Phone', render: u => u.phone || '-' },
+            { key: 'displayName', header: 'Name', render: u => <Link href={`${base}/cfs/${u.uid}`} className="font-semibold text-blue-600 hover:underline">{u.displayName || u.phone}</Link> },
+            { key: 'phone', header: 'Phone', render: u => (
+              <div>
+                <div>{u.phone || '-'}</div>
+                {u.altPhone && <a href={`tel:${u.altPhone}`} className="text-xs text-blue-600 hover:underline">Alt: {u.altPhone}</a>}
+              </div>
+            ) },
             { key: 'assigned', header: 'ASMs', render: u => asms.filter(a => a.cfId === u.uid).length },
+            { key: 'stats', header: 'Last 30 days', render: u => {
+              const st = cfStats[u.uid];
+              if (!st) return <span className="text-xs text-muted-foreground">-</span>;
+              return (
+                <div className="flex flex-wrap gap-1 text-xs font-semibold">
+                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700">{st.distributors} dist.</span>
+                  <span className="rounded-full bg-blue-50 px-2 py-0.5 text-blue-700">{st.orders30} orders</span>
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-700">{formatRupees(st.value30)}</span>
+                  {st.waiting > 0 && <span className="rounded-full bg-violet-50 px-2 py-0.5 text-violet-700">{st.waiting} waiting</span>}
+                </div>
+              );
+            } },
             { key: 'isActive', header: 'Active', render: u => <Badge variant={u.isActive ? 'success' : 'destructive'}>{u.isActive ? 'Yes' : 'No'}</Badge> },
-            { key: 'actions', header: 'Actions', render: u => <Button size="sm" variant="outline" onClick={() => openEdit(u)}><Edit3 className="h-3 w-3 mr-1" />Edit</Button> },
+            { key: 'actions', header: 'Actions', render: u => (
+              <div className="flex gap-2">
+                <Link href={`${base}/cfs/${u.uid}`} className="inline-flex h-8 items-center rounded-md bg-violet-600 px-3 text-xs font-semibold text-white hover:bg-violet-700">Orders &amp; payments</Link>
+                <Button size="sm" variant="outline" onClick={() => openEdit(u)}><Edit3 className="h-3 w-3 mr-1" />Edit</Button>
+              </div>
+            ) },
           ]} emptyMessage="No C&F users found. Create one from Users first." />
         </CardContent>
       </Card>

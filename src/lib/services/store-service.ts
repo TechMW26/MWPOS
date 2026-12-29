@@ -2,6 +2,7 @@
 // Store Service — Create and manage stores
 // ============================================================
 
+import { notifyDistributorAdded, planNewDistributor } from "@/lib/services/distributor-approval-service";
 import { adminDb } from "@/lib/db/admin";
 import { v4 as uuidv4 } from "uuid";
 import { writeAuditLog } from "./audit-service";
@@ -10,6 +11,7 @@ import type { Store, SessionData, UserDistributorMembership } from "@/types/mode
 import type { StoreType } from "@/types";
 import { asmCoversStore, districtTerritoryKey } from "@/lib/auth/authorization";
 import { nextDistributorCode } from "./distributor-code";
+import type { DistributorOnboarding } from "@/lib/distributor-onboarding";
 
 interface CreateStoreInput {
   name: string;
@@ -27,6 +29,8 @@ interface CreateStoreInput {
   ownerPhone?: string | null;
   ownerName?: string | null;
   logoUrl?: string | null;
+  onboarding?: DistributorOnboarding | null;
+  altPhone?: string | null;
 }
 
 export async function createStore(input: CreateStoreInput, session: SessionData): Promise<Store> {
@@ -35,6 +39,8 @@ export async function createStore(input: CreateStoreInput, session: SessionData)
 
   const isAdminCreator = session.role === "ADMIN" || session.role === "SUPERADMIN";
   const autoApproved = input.type === "DISTRIBUTION" || isAdminCreator;
+  // Who confirms a new distributor + which ASM it belongs to.
+  const plan = input.type === "DISTRIBUTOR" ? await planNewDistributor(session, input.districtId) : null;
   const owner = await findOrCreateCustomerOwner({
     ownerUid: input.ownerUid,
     email: input.ownerEmail,
@@ -50,7 +56,13 @@ export async function createStore(input: CreateStoreInput, session: SessionData)
     districtId: input.districtId ?? null,
     territoryKey: districtTerritoryKey(input.districtId),
     code: input.type === "DISTRIBUTOR" ? await nextDistributorCode() : null,
-    asmId: null,
+    // ASM-added: that ASM. Admin / C&F added: the region's ASM.
+    asmId: plan?.asmId ?? null,
+    approvalBy: plan?.approvalBy ?? null,
+    approvalCfId: plan?.approvalCfId ?? null,
+    createdByRole: plan?.createdByRole ?? session.role,
+    createdByName: plan?.createdByName ?? null,
+    onboarding: input.type === "DISTRIBUTOR" ? input.onboarding ?? null : null,
     ownerUid: owner?.uid ?? null,
     managerUid: null,
     logoUrl: input.logoUrl ?? null,
@@ -59,9 +71,10 @@ export async function createStore(input: CreateStoreInput, session: SessionData)
     state: input.state,
     pincode: input.pincode,
     phone: input.phone,
+    altPhone: input.altPhone ?? null,
     email: input.email ?? null,
     gstin: input.gstin ?? null,
-    approvalStatus: autoApproved ? "APPROVED" : "PENDING",
+    approvalStatus: plan ? plan.approvalStatus : autoApproved ? "APPROVED" : "PENDING",
     isActive: true,
     createdBy: session.uid,
     createdAt: now,
@@ -109,6 +122,7 @@ export async function createStore(input: CreateStoreInput, session: SessionData)
     after: { name: store.name, type: store.type },
   });
 
+  if (store.type === "DISTRIBUTOR") await notifyDistributorAdded(store);
   return store;
 }
 

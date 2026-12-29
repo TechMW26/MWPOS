@@ -47,5 +47,16 @@ export function useOrderCart(scope: "distributor" | "asm" | "cf") {
     setQuantity: useCallback((skuId: string, quantity: number) => commit((current) => setCartItemQuantity(current, skuId, quantity)), [commit]),
     removeItem: useCallback((skuId: string) => commit((current) => current.filter((item) => item.skuId !== skuId)), [commit]),
     clear: useCallback(() => commit(() => []), [commit]),
+    // Prices can differ by distributor: update unit prices of items already in the cart.
+    reprice: useCallback((prices: Map<string, number>) => commit((current) => {
+      let changed = false;
+      const next = current.map((item) => {
+        const price = prices.get(item.skuId);
+        if (price === undefined || price === item.unitPrice) return item;
+        changed = true;
+        return { ...item, unitPrice: price };
+      });
+      return changed ? next : current;
+    }), [commit]),
   };
 }

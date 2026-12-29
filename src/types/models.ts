@@ -33,6 +33,7 @@ export interface User {
   firebaseUid?: string | null;
   email: string | null;
   phone: string | null;
+  altPhone?: string | null; // second number, for calls only (login uses phone)
   displayName: string;
   role: UserRole;
   approvalStatus: ApprovalStatus | null; // for ASM
@@ -73,6 +74,15 @@ export interface Distributor {
   districtId: string;
   code?: string | null;
   asmId?: string | null;
+  // New distributor confirmation: who still has to confirm it.
+  approvalBy?: "C_AND_F" | "ADMIN" | null;
+  approvalCfId?: string | null;
+  createdByRole?: string | null;
+  createdByName?: string | null;
+  decidedByName?: string | null;
+  decidedAt?: string | null;
+  rejectReason?: string | null;
+  onboarding?: import("@/lib/distributor-onboarding").DistributorOnboarding | null;
   ownerUid: string | null;
   logoUrl: string | null;
   address: string;
@@ -80,6 +90,7 @@ export interface Distributor {
   state: string;
   pincode: string;
   phone: string;
+  altPhone?: string | null; // second number, for calls only
   email: string | null;
   gstin: string | null;
   approvalStatus: ApprovalStatus;
@@ -100,6 +111,16 @@ export interface Store {
   code?: string | null;
   // ASM this distributor is assigned to (null = follows the district)
   asmId?: string | null;
+  // New distributor confirmation: who still has to confirm it.
+  approvalBy?: "C_AND_F" | "ADMIN" | null;
+  approvalCfId?: string | null;
+  createdByRole?: string | null;
+  createdByName?: string | null;
+  decidedByName?: string | null;
+  decidedAt?: string | null;
+  rejectReason?: string | null;
+  // Agreement / documents / security cheque / payment terms (distributors only)
+  onboarding?: import("@/lib/distributor-onboarding").DistributorOnboarding | null;
   ownerUid: string | null;
   managerUid: string | null;
   logoUrl: string | null;
@@ -108,6 +129,7 @@ export interface Store {
   state: string;
   pincode: string;
   phone: string;
+  altPhone?: string | null; // second number, for calls only
   email: string | null;
   gstin: string | null;
   approvalStatus: ApprovalStatus;

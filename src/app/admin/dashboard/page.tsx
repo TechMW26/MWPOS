@@ -1,5 +1,11 @@
 import { OperationsDashboard } from "@/components/dashboard/operations-dashboard";
+import { AdminOverview } from "@/components/admin-overview";
 
 export default function AdminDashboard() {
-  return <OperationsDashboard />;
+  return (
+    <div className="space-y-6">
+      <AdminOverview />
+      <OperationsDashboard />
+    </div>
+  );
 }

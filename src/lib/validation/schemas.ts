@@ -13,6 +13,9 @@ const idempotencyKey = z.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/, "Inv
 export const createStoreSchema = z.object({
   name: z.string().min(2).max(200),
   type: z.enum(["DISTRIBUTION", "DISTRIBUTOR"]),
+  // Distributor onboarding checklist; checked in detail by parseOnboarding.
+  onboarding: z.unknown().optional(),
+  altPhone: optionalText,
   districtId: z.string().min(1).nullable().optional(),
   address: z.string().min(5).max(500),
   city: z.string().min(1).max(100),
@@ -222,6 +225,8 @@ export const updateUserSchema = z.object({
   cfId: optionalText,
   avatarUrl: z.string().nullable().optional(),
   isActive: z.boolean().optional(),
+  // Second number for calls only (login stays on the main phone). "" / null clears it.
+  altPhone: z.string().max(20).nullable().optional(),
 });
 
 // ─── Catalog ─────────────────────────────────────────────────

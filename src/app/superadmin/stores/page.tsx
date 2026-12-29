@@ -9,11 +9,18 @@ import { Input } from '@/components/ui/input';
 import { ConfirmDialog } from '@/components/ui/modal';
 import { Plus, Check, X, Trash2, Edit3, Search } from 'lucide-react';
 import { distributorMatches } from '@/lib/client/distributor-search';
+import Link from 'next/link';
+import { usePortal } from '@/lib/client/use-portal';
+import { OnboardingChecklist } from '@/components/onboarding-checklist';
+import { EMPTY_ONBOARDING, onboardingProblem, onboardingSummary, type DistributorOnboarding } from '@/lib/distributor-onboarding';
 import { PhoneInput } from '@/components/ui/phone-input';
 import { INDIAN_STATES, getDistrictsForState } from '@/lib/indian-districts';
 import { invalidateJson } from '@/lib/client/api-cache';
+import { PendingDistributorsPanel } from '@/components/pending-distributors-panel';
+import { APPROVAL_TONE_CLASS, approvalBadge, creatorText } from '@/lib/distributor-approval';
 
 export default function DistributorsPage() {
+  const { isAdmin } = usePortal();
   const [distributors, setDistributors] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -21,11 +28,16 @@ export default function DistributorsPage() {
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<any>(null);
   const [deleteDistributorId, setDeleteDistributorId] = useState<string | null>(null);
-  const [form, setForm] = useState({ name:'', state:'', district:'', city:'', ward:'', address:'', pincode:'', phone:'', phoneCode:'+91', gstin:'', ownerName:'', ownerPhone:'', ownerPhoneCode:'+91' });
+  const [form, setForm] = useState({ name:'', state:'', district:'', city:'', ward:'', address:'', pincode:'', phone:'', phoneCode:'+91', gstin:'', ownerName:'', ownerPhone:'', ownerPhoneCode:'+91', altPhone:'' });
+  const [onboarding, setOnboarding] = useState<DistributorOnboarding>(EMPTY_ONBOARDING);
+  const [editError, setEditError] = useState('');
   const [wardOptions, setWardOptions] = useState<string[]>([]);
   const [wardsLoading, setWardsLoading] = useState(false);
   const [asms, setAsms] = useState<Array<{ uid: string; displayName?: string; phone?: string }>>([]);
   const asmName = (uid?: string | null) => { const asm = asms.find((item) => item.uid === uid); return asm ? asm.displayName || asm.phone || 'ASM' : ''; };
+  const [cfs, setCfs] = useState<Array<{ uid: string; displayName?: string; phone?: string }>>([]);
+  const cfName = (uid?: string | null) => { const cf = cfs.find((item) => item.uid === uid); return cf ? cf.displayName || cf.phone || 'C&F' : ''; };
+  useEffect(() => { fetch('/api/users?role=C_AND_F', { cache: 'no-store' }).then((r) => r.ok ? r.json() : []).then((list) => setCfs(Array.isArray(list) ? list.filter((u: { role?: string }) => u.role === 'C_AND_F') : [])).catch(() => {}); }, []);
   const [search, setSearch] = useState('');
   const shown = useMemo(() => distributors.filter((d) => distributorMatches(d, search, asmName(d.asmId))), [distributors, search, asms]);
 
@@ -63,10 +75,12 @@ export default function DistributorsPage() {
     e.preventDefault();
     setCreateError('');
     if (!form.state || !form.district || !form.city || !form.ward) { setCreateError('Please fill all location fields: State, District, City and Ward'); return; }
+    const onboardingIssue = onboardingProblem(onboarding);
+    if (onboardingIssue) { setCreateError(onboardingIssue); return; }
     setCreating(true);
     try {
       const districtId = `${form.state}|${form.district}|${form.city}|${form.ward}`;
-      const res = await fetch('/api/stores', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ ...form, phone: form.phoneCode && form.phone ? `${form.phoneCode} ${form.phone}` : form.phone, ownerPhone: form.ownerPhoneCode && form.ownerPhone ? `${form.ownerPhoneCode} ${form.ownerPhone}` : form.ownerPhone, districtId, type: 'DISTRIBUTOR' }) });
+      const res = await fetch('/api/stores', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ ...form, phone: form.phoneCode && form.phone ? `${form.phoneCode} ${form.phone}` : form.phone, ownerPhone: form.ownerPhoneCode && form.ownerPhone ? `${form.ownerPhoneCode} ${form.ownerPhone}` : form.ownerPhone, districtId, type: 'DISTRIBUTOR', onboarding, altPhone: form.altPhone.trim() || null }) });
       const data = await res.json().catch(() => null);
       if (!res.ok) {
         const fieldErrors = data?.errors?.fieldErrors
@@ -78,7 +92,8 @@ export default function DistributorsPage() {
       invalidateJson('/api/marketplace');
       invalidateJson('/api/dashboard');
       setShowForm(false);
-      setForm({ name:'', state:'', district:'', city:'', ward:'', address:'', pincode:'', phone:'', phoneCode:'+91', gstin:'', ownerName:'', ownerPhone:'', ownerPhoneCode:'+91' });
+      setForm({ name:'', state:'', district:'', city:'', ward:'', address:'', pincode:'', phone:'', phoneCode:'+91', gstin:'', ownerName:'', ownerPhone:'', ownerPhoneCode:'+91', altPhone:'' });
+      setOnboarding(EMPTY_ONBOARDING);
       await load();
     } catch (error) {
       setCreateError(error instanceof Error ? error.message : 'Failed to create distributor');
@@ -103,15 +118,27 @@ export default function DistributorsPage() {
   async function handleEditSave(e: React.FormEvent) {
     e.preventDefault();
     if (!editing) return;
-    await fetch('/api/stores', {
+    setEditError('');
+    // Older distributors may not have a checklist yet: only send it once it is complete.
+    const checklist: DistributorOnboarding = editing.onboarding || EMPTY_ONBOARDING;
+    const checklistIssue = onboardingProblem(checklist);
+    const touched = JSON.stringify(checklist) !== JSON.stringify(EMPTY_ONBOARDING);
+    if (checklistIssue && touched) { setEditError(checklistIssue); return; }
+    const response = await fetch('/api/stores', {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         storeId: editing.id, name: editing.name, address: editing.address,
         city: editing.city, state: editing.state, pincode: editing.pincode,
-        phone: editing.phone, gstin: editing.gstin,
+        phone: editing.phone, gstin: editing.gstin, altPhone: (editing.altPhone || '').trim() || null,
         isActive: editing.isActive,
+        ...(checklistIssue ? {} : { onboarding: checklist }),
       }),
     });
+    if (!response.ok) {
+      const data = await response.json().catch(() => null);
+      setEditError(data?.message || 'Could not save changes');
+      return;
+    }
     // ASM assignment is saved separately (it changes who can see this distributor).
     const before = distributors.find((item) => item.id === editing.id);
     if ((before?.asmId || null) !== (editing.asmId || null)) {
@@ -130,6 +157,8 @@ export default function DistributorsPage() {
           <Plus className="h-4 w-4 mr-2"/>Add Distributor
         </Button>
       </div>
+
+      <PendingDistributorsPanel stores={distributors} cfName={cfName} onDone={() => { invalidateJson('/api/stores'); invalidateJson('/api/marketplace'); invalidateJson('/api/dashboard'); load(); }} />
 
       {showForm && (
         <Card>
@@ -150,6 +179,7 @@ export default function DistributorsPage() {
                   />
                 </div>
                 <Input placeholder="GSTIN (optional)" value={form.gstin} onChange={e => setForm({...form, gstin:e.target.value})} />
+                <Input type="tel" inputMode="tel" placeholder="Alternate mobile (optional, for calls)" value={form.altPhone} onChange={e => setForm({...form, altPhone:e.target.value})} />
               </div>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
@@ -198,6 +228,7 @@ export default function DistributorsPage() {
                   </div>
                 </div>
               </div>
+              <OnboardingChecklist value={onboarding} onChange={setOnboarding} />
               <div><Button className="w-full sm:w-auto" type="submit" disabled={creating}>{creating ? 'Creating...' : 'Create Distributor'}</Button></div>
             </form>
           </CardContent>
@@ -216,29 +247,32 @@ export default function DistributorsPage() {
             data={shown}
             columns={[
               { key: 'code', header: 'Code', render: (d) => <span className="font-mono text-xs">{d.code || '—'}</span> },
-              { key: 'name', header: 'Name' },
+              { key: 'name', header: 'Name', render: (d) => <Link href={`${isAdmin ? '/admin/distributors' : '/superadmin/stores'}/${d.id}`} className="font-semibold text-primary hover:underline">{d.name}</Link> },
               { key: 'asmId', header: 'ASM', render: (d) => <span className="text-sm">{d.asmId ? asmName(d.asmId) : <span className="text-muted-foreground">By district</span>}</span> },
               { key: 'districtId', header: 'District', render: (d) => {
                 const parts = (d.districtId || '').split('|');
                 return <span className="text-sm">{parts[1] || parts[0] || d.districtId}</span>;
               }},
               { key: 'city', header: 'City' },
-              { key: 'phone', header: 'Phone' },
+              { key: 'phone', header: 'Phone', render: (d) => <div><p>{d.phone}</p>{d.altPhone && <a href={`tel:${d.altPhone}`} className="text-xs text-primary hover:underline">Alt: {d.altPhone}</a>}</div> },
+              { key: 'onboarding', header: 'Checklist', render: (d) => {
+                const summary = onboardingSummary(d.onboarding);
+                return <div className="max-w-[220px]"><Badge variant={summary.complete ? 'success' : 'warning'}>{summary.complete ? 'Complete' : 'Pending'}</Badge>{d.onboarding && <p className="mt-1 text-[11px] text-muted-foreground">{summary.text}</p>}</div>;
+              }},
               { key: 'approvalStatus', header: 'Status', render: (d) => (
-                <Badge variant={d.approvalStatus === 'APPROVED' ? 'success' : d.approvalStatus === 'REJECTED' ? 'destructive' : 'warning'}>
-                  {d.approvalStatus}
-                </Badge>
+                <div className="max-w-[200px]">
+                  <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-bold ${APPROVAL_TONE_CLASS[approvalBadge(d).tone]}`}>{approvalBadge(d).label}</span>
+                  {d.approvalStatus !== 'APPROVED' && creatorText(d) && <p className="mt-1 text-[11px] text-muted-foreground">{creatorText(d)}</p>}
+                  {d.approvalStatus === 'REJECTED' && d.rejectReason && <p className="mt-1 text-[11px] text-red-600">{d.rejectReason}</p>}
+                </div>
               )},
               { key: 'actions', header: 'Actions', render: (d) => (
                 <div className="flex gap-1">
                   {d.approvalStatus === 'PENDING' && (
-                    <>
-                      <Button size="sm" variant="outline" className="text-green-600 h-8 px-2" onClick={() => handleApproval(d.id, 'APPROVED')}><Check className="h-3 w-3" /></Button>
-                      <Button size="sm" variant="outline" className="text-red-600 h-8 px-2" onClick={() => handleApproval(d.id, 'REJECTED')}><X className="h-3 w-3" /></Button>
-                    </>
+                    <Button size="sm" variant="outline" className="text-green-600 h-8 px-2" title="Confirm" onClick={() => handleApproval(d.id, 'APPROVED')}><Check className="h-3 w-3" /></Button>
                   )}
                   <Button size="sm" variant="outline" className="h-8 px-2" onClick={() => setEditing(d)}><Edit3 className="h-3 w-3" /></Button>
-                  <Button size="sm" variant="outline" className="text-destructive h-8 px-2" onClick={() => setDeleteDistributorId(d.id)}><Trash2 className="h-3 w-3" /></Button>
+                  {!isAdmin && <Button size="sm" variant="outline" className="text-destructive h-8 px-2" onClick={() => setDeleteDistributorId(d.id)}><Trash2 className="h-3 w-3" /></Button>}
                 </div>
               )},
             ]}
@@ -250,7 +284,7 @@ export default function DistributorsPage() {
         <Card id="edit-distributor" className="scroll-mt-24">
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle>Edit: {editing.name}{editing.code ? ` (${editing.code})` : ''}</CardTitle>
-            <Button variant="ghost" size="sm" onClick={() => setEditing(null)}><X className="h-4 w-4" /></Button>
+            <Button variant="ghost" size="sm" onClick={() => { setEditError(''); setEditing(null); }}><X className="h-4 w-4" /></Button>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleEditSave} className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -261,6 +295,10 @@ export default function DistributorsPage() {
               <div>
                 <label className="text-sm font-medium block mb-1">Phone</label>
                 <Input value={editing.phone || ''} onChange={e => setEditing({ ...editing, phone: e.target.value })} />
+              </div>
+              <div>
+                <label className="text-sm font-medium block mb-1">Alternate mobile <span className="font-normal text-muted-foreground">(for calls)</span></label>
+                <Input type="tel" inputMode="tel" placeholder="Optional" value={editing.altPhone || ''} onChange={e => setEditing({ ...editing, altPhone: e.target.value })} />
               </div>
               <div>
                 <label className="text-sm font-medium block mb-1">GSTIN</label>
@@ -293,6 +331,8 @@ export default function DistributorsPage() {
                 <label className="text-sm font-medium">Active</label>
                 <input type="checkbox" checked={editing.isActive !== false} onChange={e => setEditing({ ...editing, isActive: e.target.checked })} className="h-4 w-4" />
               </div>
+              <div className="md:col-span-2"><OnboardingChecklist value={editing.onboarding || EMPTY_ONBOARDING} onChange={(next) => setEditing({ ...editing, onboarding: next })} /></div>
+              {editError && <p className="md:col-span-2 rounded-md border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive">{editError}</p>}
               <div className="md:col-span-2"><Button type="submit">Save Changes</Button></div>
             </form>
           </CardContent>
