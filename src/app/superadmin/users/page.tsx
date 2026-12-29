@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { ConfirmDialog, Modal } from '@/components/ui/modal';
 import { UserPlus, Loader2, X, Check, Trash2, Edit3 } from 'lucide-react';
 import { useRealtimeList } from '@/lib/hooks/use-realtime-list';
+import { usePortal } from '@/lib/client/use-portal';
 import { PhoneInput } from '@/components/ui/phone-input';
 import { createUserChecked, regionResultText, RegionPicker, regionRowsToLocations, RegionTakeoverDialog, type RegionConflict, type RegionRow } from '@/components/region-takeover';
 
@@ -30,7 +31,10 @@ export default function UsersPage() {
   const [deleteUserId, setDeleteUserId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState({ phone: '', phoneCode: '+91', displayName: '', role: 'ASM', approvalStatus: '', districtId: '', cfId: '', avatarUrl: '', isActive: true });
 
-  const { data: users, loading, error, live } = useRealtimeList({ path: 'users', fallbackUrl: '/api/users' });
+  const { data: allUsers, loading, error, live } = useRealtimeList({ path: 'users', fallbackUrl: '/api/users' });
+  const { isAdmin } = usePortal();
+  // Admin only manages ASM, C&F and Distributor users; other accounts are not shown.
+  const users = isAdmin ? allUsers.filter((u: any) => ['ASM', 'C_AND_F', 'DISTRIBUTOR'].includes(u.role)) : allUsers;
 
   async function handleAddUser(e: React.FormEvent) {
     e.preventDefault();
@@ -164,8 +168,8 @@ export default function UsersPage() {
                   <option value="ASM">ASM (Area Sales Manager)</option>
                   <option value="C_AND_F">C&amp;F (Carry &amp; Forward)</option>
                   <option value="DISTRIBUTOR">Distributor Owner</option>
-                  <option value="ADMIN">Admin</option>
-                  <option value="SUPERADMIN">Superadmin</option>
+                  {!isAdmin && <option value="ADMIN">Admin</option>}
+                  {!isAdmin && <option value="SUPERADMIN">Superadmin</option>}
                 </select>
               </div>
               {needsRegion && <div className="border-t pt-4">
@@ -200,8 +204,8 @@ export default function UsersPage() {
                 <option value="ASM">ASM</option>
                 <option value="C_AND_F">C&amp;F</option>
                 <option value="DISTRIBUTOR">Distributor</option>
-                <option value="ADMIN">Admin</option>
-                <option value="SUPERADMIN">Superadmin</option>
+                {!isAdmin && <option value="ADMIN">Admin</option>}
+                {!isAdmin && <option value="SUPERADMIN">Superadmin</option>}
               </select>
             </div>
             <div>
@@ -254,8 +258,8 @@ export default function UsersPage() {
                 <option value="ASM">ASM</option>
                 <option value="C_AND_F">C&amp;F</option>
                 <option value="DISTRIBUTOR">Distributor</option>
-                <option value="ADMIN">Admin</option>
-                <option value="SUPERADMIN">Superadmin</option>
+                {!isAdmin && <option value="ADMIN">Admin</option>}
+                {!isAdmin && <option value="SUPERADMIN">Superadmin</option>}
               </select>
             )},
             { key: 'approvalStatus', header: 'Approval', render: (u) => u.approvalStatus
@@ -275,7 +279,7 @@ export default function UsersPage() {
             { key: 'actions', header: '', render: (u) => (
               <div className="flex gap-1">
                 <Button size="sm" variant="ghost" className="h-7 px-1.5" onClick={() => openEdit(u)}><Edit3 className="h-3 w-3" /></Button>
-                <Button size="sm" variant="ghost" className="h-7 px-1.5 text-destructive" onClick={() => setDeleteUserId(u.uid)}><Trash2 className="h-3 w-3" /></Button>
+                {!isAdmin && <Button size="sm" variant="ghost" className="h-7 px-1.5 text-destructive" onClick={() => setDeleteUserId(u.uid)}><Trash2 className="h-3 w-3" /></Button>}
               </div>
             )},
           ]} emptyMessage="No users found. Click 'Add User' to create one." />

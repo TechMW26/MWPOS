@@ -9,11 +9,13 @@ import { Input } from '@/components/ui/input';
 import { ConfirmDialog } from '@/components/ui/modal';
 import { Plus, Check, X, Trash2, Edit3, Search } from 'lucide-react';
 import { distributorMatches } from '@/lib/client/distributor-search';
+import { usePortal } from '@/lib/client/use-portal';
 import { PhoneInput } from '@/components/ui/phone-input';
 import { INDIAN_STATES, getDistrictsForState } from '@/lib/indian-districts';
 import { invalidateJson } from '@/lib/client/api-cache';
 
 export default function DistributorsPage() {
+  const { isAdmin } = usePortal();
   const [distributors, setDistributors] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -238,7 +240,7 @@ export default function DistributorsPage() {
                     </>
                   )}
                   <Button size="sm" variant="outline" className="h-8 px-2" onClick={() => setEditing(d)}><Edit3 className="h-3 w-3" /></Button>
-                  <Button size="sm" variant="outline" className="text-destructive h-8 px-2" onClick={() => setDeleteDistributorId(d.id)}><Trash2 className="h-3 w-3" /></Button>
+                  {!isAdmin && <Button size="sm" variant="outline" className="text-destructive h-8 px-2" onClick={() => setDeleteDistributorId(d.id)}><Trash2 className="h-3 w-3" /></Button>}
                 </div>
               )},
             ]}

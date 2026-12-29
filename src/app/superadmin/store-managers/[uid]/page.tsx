@@ -11,12 +11,14 @@ import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { ArrowLeft, Store, TrendingUp, ClipboardList, DollarSign, Edit3, Target, Loader2, MapPin } from 'lucide-react';
 import Link from 'next/link';
+import { usePortal } from '@/lib/client/use-portal';
 import { formatCurrency } from '@/lib/utils';
 import { PhoneInput } from '@/components/ui/phone-input';
 import { AsmDistributorAssign } from '@/components/asm-distributor-assign';
 
 export default function AsmDetailPage() {
   const { uid } = useParams<{ uid: string }>();
+  const { base, isAdmin } = usePortal();
   const [manager, setManager] = useState<any>(null);
   const [stores, setStores] = useState<any[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
@@ -129,7 +131,7 @@ export default function AsmDetailPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
-        <Link href="/superadmin/store-managers"><ArrowLeft className="h-5 w-5 text-muted-foreground hover:text-foreground" /></Link>
+        <Link href={`${base}/store-managers`}><ArrowLeft className="h-5 w-5 text-muted-foreground hover:text-foreground" /></Link>
         <div>
           <p className="font-semibold">{manager.displayName || manager.phone}</p>
           <p className="text-sm text-muted-foreground">{manager.phone || ''}</p>
@@ -160,7 +162,7 @@ export default function AsmDetailPage() {
                 onChange={(digits, code) => setEditForm({ ...editForm, phone: digits, phoneCode: code })}
               />
             </div>
-            <div><label className="text-sm font-medium block mb-1">Role</label><select className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={editForm.role} onChange={e => setEditForm({ ...editForm, role: e.target.value })}><option value="ASM">ASM</option><option value="C_AND_F">C&amp;F</option><option value="DISTRIBUTOR">Distributor</option><option value="ADMIN">Admin</option><option value="SUPERADMIN">Superadmin</option></select></div>
+            <div><label className="text-sm font-medium block mb-1">Role</label><select className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={editForm.role} onChange={e => setEditForm({ ...editForm, role: e.target.value })}><option value="ASM">ASM</option><option value="C_AND_F">C&amp;F</option><option value="DISTRIBUTOR">Distributor</option>{!isAdmin && <option value="ADMIN">Admin</option>}{!isAdmin && <option value="SUPERADMIN">Superadmin</option>}</select></div>
             <div><label className="text-sm font-medium block mb-1">Approval Status</label><select className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={editForm.approvalStatus} onChange={e => setEditForm({ ...editForm, approvalStatus: e.target.value })}><option value="">Not required</option><option value="PENDING">Pending</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option></select></div>
             <div><label className="text-sm font-medium block mb-1">District ID</label><Input value={editForm.districtId} onChange={e => setEditForm({ ...editForm, districtId: e.target.value })} /></div>
             <div><label className="text-sm font-medium block mb-1">C&amp;F ID</label><Input value={editForm.cfId} onChange={e => setEditForm({ ...editForm, cfId: e.target.value })} /></div>

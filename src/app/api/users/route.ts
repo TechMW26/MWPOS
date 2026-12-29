@@ -9,6 +9,9 @@ import { getFirebaseAdminAuth } from "@/lib/firebase/admin-auth";
 import { autoLinkRegion, findRegionConflicts, regionKeysOf, takeOverRegions } from "@/lib/services/region-service";
 import type { User } from "@/types/models";
 
+// Admin manages field users only. Superadmin / Admin accounts stay invisible to Admin.
+const ADMIN_MANAGED_ROLES = ["ASM", "C_AND_F", "DISTRIBUTOR"];
+
 export async function GET(request: Request) {
   const session = await getSession();
   if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
@@ -22,6 +25,8 @@ export async function GET(request: Request) {
     users = users.filter((user) => user.uid === session.uid || user.uid === session.cfId);
   } else if (session.role === "DISTRIBUTOR") {
     users = users.filter((user) => user.uid === session.uid);
+  } else if (session.role === "ADMIN") {
+    users = users.filter((user) => ADMIN_MANAGED_ROLES.includes(user.role));
   }
   return NextResponse.json(users.map(({ uid, email, phone, displayName, role, approvalStatus, isActive, districtId, locations, cfId, createdAt, lastLoginAt }) => ({ uid, email, phone, displayName, role, approvalStatus, isActive, districtId, locations, cfId, createdAt, lastLoginAt })));
 }
@@ -29,7 +34,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const session = await getSession();
   if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
-  requireRole(session, "SUPERADMIN");
+  requireRole(session, "SUPERADMIN", "ADMIN");
 
   try {
     const body = await request.json();
@@ -37,6 +42,9 @@ export async function POST(request: Request) {
 
     if (!phone) return NextResponse.json({ message: "Phone number required" }, { status: 400 });
     if (!role) return NextResponse.json({ message: "Role required" }, { status: 400 });
+    if (session.role === "ADMIN" && !ADMIN_MANAGED_ROLES.includes(role)) {
+      return NextResponse.json({ message: "You can add ASM, C&F or Distributor users only" }, { status: 403 });
+    }
 
     // One region = one ASM and one C&F. If someone already holds the region,
     // ask first (409); with takeover=true the new person replaces them there.
@@ -80,20 +88,28 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const session = await getSession();
   if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
-  requireRole(session, "SUPERADMIN");
+  requireRole(session, "SUPERADMIN", "ADMIN");
   try {
     const body = await request.json();
     const parsed = updateUserSchema.safeParse(body);
     if (!parsed.success) return NextResponse.json({ message: "Invalid data" }, { status: 400 });
 
+    if (session.role === "ADMIN") {
+      const target = (await adminDb.ref(`users/${parsed.data.uid}`).get()).val() as User | null;
+      if (!target) return NextResponse.json({ message: "User not found" }, { status: 404 });
+      if (!ADMIN_MANAGED_ROLES.includes(target.role) || (parsed.data.role && !ADMIN_MANAGED_ROLES.includes(parsed.data.role))) {
+        return NextResponse.json({ message: "You can edit ASM, C&F or Distributor users only" }, { status: 403 });
+      }
+    }
+
     const updates: Record<string, unknown> = { updatedAt: new Date().toISOString() };
 
     if (parsed.data.role) {
-      requireRole(session, "SUPERADMIN");
+      requireRole(session, "SUPERADMIN", "ADMIN");
       await updateUserRole(parsed.data.uid, parsed.data.role, session);
     }
     if (parsed.data.approvalStatus) {
-      requireRole(session, "SUPERADMIN");
+      requireRole(session, "SUPERADMIN", "ADMIN");
       await updateApprovalStatus(parsed.data.uid, parsed.data.approvalStatus, session);
     }
     if (parsed.data.displayName) {

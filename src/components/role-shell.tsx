@@ -55,6 +55,9 @@ const configs: Record<string, RoleShellConfig> = {
     { href: "/admin/orders", label: "Orders", icon: ReceiptIcon },
     { href: "/admin/targets", label: "ASM Targets", icon: CrosshairIcon },
     { href: "/admin/reports/khata", label: "Khata Book", icon: BookOpenTextIcon },
+    { href: "/admin/users", label: "Users", icon: UserGearIcon },
+    { href: "/admin/store-managers", label: "ASMs", icon: ShieldCheckIcon },
+    { href: "/admin/cfs", label: "C&F Users", icon: UsersThreeIcon },
   ], [0, 1, 2, 3, 4]),
   manager: makeConfig("Store Manager", [
     { href: "/manager/dashboard", label: "Dashboard", icon: SquaresFourIcon },

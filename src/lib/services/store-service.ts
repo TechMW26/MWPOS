@@ -50,7 +50,8 @@ export async function createStore(input: CreateStoreInput, session: SessionData)
     districtId: input.districtId ?? null,
     territoryKey: districtTerritoryKey(input.districtId),
     code: input.type === "DISTRIBUTOR" ? await nextDistributorCode() : null,
-    asmId: null,
+    // A distributor added by an ASM belongs to that ASM straight away.
+    asmId: input.type === "DISTRIBUTOR" && session.role === "ASM" ? session.uid : null,
     ownerUid: owner?.uid ?? null,
     managerUid: null,
     logoUrl: input.logoUrl ?? null,

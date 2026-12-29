@@ -10,6 +10,7 @@ import { Modal } from '@/components/ui/modal';
 import { Check, X, UserPlus, Loader2, ExternalLink, Plus, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRealtimeList } from '@/lib/hooks/use-realtime-list';
+import { usePortal } from '@/lib/client/use-portal';
 import { PhoneInput } from '@/components/ui/phone-input';
 import { INDIAN_STATES, getDistrictsForState } from '@/lib/indian-districts';
 import type { District, ASMLocation } from '@/types/models';
@@ -25,6 +26,7 @@ interface LocationRow {
 
 export default function AsmPage() {
   const [showAdd, setShowAdd] = useState(false);
+  const { base } = usePortal();
   // Region already has an ASM: hold the form data until Superadmin says Yes / No.
   const [takeover, setTakeover] = useState<{ body: Record<string, unknown>; conflicts: RegionConflict[] } | null>(null);
   const [takeoverBusy, setTakeoverBusy] = useState(false);
@@ -299,7 +301,7 @@ export default function AsmPage() {
             <CardContent>
               <DataTable data={managers} columns={[
                 { key: 'displayName', header: 'Name', render: (m) => (
-                  <Link href={`/superadmin/store-managers/${m.uid}`} className="text-blue-600 hover:underline font-medium flex items-center gap-1">
+                  <Link href={`${base}/store-managers/${m.uid}`} className="text-blue-600 hover:underline font-medium flex items-center gap-1">
                     {m.displayName || m.phone} <ExternalLink className="h-3 w-3" />
                   </Link>
                 )},
