@@ -1,5 +1,6 @@
 "use client";
 
+import { distributorMatches } from "@/lib/client/distributor-search";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
@@ -39,10 +40,12 @@ export function AppShell({ children, nav, bottomNav, roleLabel }: AppShellProps)
   );
   const routeFor = (kind: "product" | "store" | "order") => {
     const fallback = activeItem?.href ?? nav[0]?.href ?? "/";
-    if (kind === "product") return nav.find((item) => /catalog/i.test(item.label))?.href ?? fallback;
-    if (kind === "store") return nav.find((item) => /store/i.test(item.label))?.href ?? fallback;
-    return nav.find((item) => /order/i.test(item.label))?.href ?? fallback;
+    if (kind === "product") return nav.find((item) => /catalog|product/i.test(item.label))?.href ?? fallback;
+    if (kind === "store") return nav.find((item) => /store|distributor/i.test(item.label))?.href ?? fallback;
+    return nav.find((item) => /^orders?$/i.test(item.label))?.href ?? nav.find((item) => /order/i.test(item.label))?.href ?? fallback;
   };
+  const portal = `/${pathname.split("/").filter(Boolean)[0] ?? ""}`;
+  const isAdminPortal = portal === "/admin" || portal === "/superadmin";
   function openMenu() {
     setMenuClosing(false);
     setMenuOpen(true);
@@ -72,26 +75,46 @@ export function AppShell({ children, nav, bottomNav, roleLabel }: AppShellProps)
     }
     const timer = window.setTimeout(async () => {
       const next: Array<{ label: string; type: string; href: string; hint?: string }> = [];
-      const [products, stores] = await Promise.all([
+      const [products, stores, people] = await Promise.all([
         getJson<any[]>("/api/products", { ttlMs: 300_000 }).catch(() => []),
-        getJson<any[]>("/api/stores", { ttlMs: 300_000 }).catch(() => []),
+        getJson<any[]>("/api/stores", { ttlMs: 60_000 }).catch(() => []),
+        isAdminPortal ? getJson<any[]>("/api/users", { ttlMs: 60_000 }).catch(() => []) : Promise.resolve([]),
       ]);
+      // Distributors: name, code (MWD-0733 or 733), city, phone. Opens the distributor's profile.
+      if (Array.isArray(stores)) {
+        const storeBase = portal === "/admin" ? "/admin/distributors" : portal === "/superadmin" ? "/superadmin/stores" : portal === "/asm" ? "/asm/distributors" : portal === "/cf" ? "/cf/distributors" : "";
+        stores
+          .filter((store) => distributorMatches(store, search))
+          .slice(0, 5)
+          .forEach((store) => next.push({
+            label: `${store.name ?? store.id}${store.code ? ` (${store.code})` : ""}`,
+            type: store.type === "DISTRIBUTOR" ? "Distributor" : "Store",
+            href: storeBase && store.type === "DISTRIBUTOR" ? `${storeBase}/${store.id}` : routeFor("store"),
+            hint: [store.city, store.state].filter(Boolean).join(", "),
+          }));
+      }
+      // People (Admin): ASM and C&F open their profile, others the Users list.
+      if (Array.isArray(people)) {
+        people
+          .filter((person) => person.role !== "DISTRIBUTOR" && `${person.displayName ?? ""} ${person.phone ?? ""} ${person.altPhone ?? ""}`.toLowerCase().includes(query))
+          .slice(0, 4)
+          .forEach((person) => next.push({
+            label: person.displayName || person.phone,
+            type: person.role === "C_AND_F" ? "C&F" : person.role === "ASM" ? "ASM" : "User",
+            href: person.role === "ASM" ? `${portal}/store-managers/${person.uid}` : person.role === "C_AND_F" ? `${portal}/cfs/${person.uid}` : `${portal}/users`,
+            hint: person.phone ?? "",
+          }));
+      }
       if (Array.isArray(products)) {
         products
-          .filter((product) => String(product.name ?? "").toLowerCase().includes(query) || String(product.id ?? "").toLowerCase().includes(query))
+          .filter((product) => `${product.name ?? ""} ${product.id ?? ""} ${product.category ?? ""}`.toLowerCase().includes(query))
           .slice(0, 4)
           .forEach((product) => next.push({ label: product.name ?? product.id, type: "Product", href: routeFor("product"), hint: product.category }));
       }
-      if (Array.isArray(stores)) {
-        stores
-          .filter((store) => String(store.name ?? "").toLowerCase().includes(query) || String(store.id ?? "").toLowerCase().includes(query))
-          .slice(0, 4)
-          .forEach((store) => next.push({ label: store.name ?? store.id, type: "Store", href: routeFor("store"), hint: store.type }));
+      if (query.length >= 3) {
+        next.push({ label: `Search orders for "${search.trim()}"`, type: "Orders", href: `${routeFor("order")}?search=${encodeURIComponent(search.trim())}`, hint: "Open order list" });
       }
-      if (query.length >= 4) {
-        next.push({ label: `Search orders for "${search.trim()}"`, type: "Orders", href: routeFor("order"), hint: "Open order list" });
-      }
-      setResults(next.slice(0, 8));
+      setResults(next.slice(0, 10));
       setSearchOpen(true);
     }, 180);
     return () => window.clearTimeout(timer);

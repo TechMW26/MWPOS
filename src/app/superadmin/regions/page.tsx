@@ -1,5 +1,6 @@
 'use client';
 
+import { wordsMatch } from '@/lib/client/people-search';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -129,7 +130,7 @@ export default function RegionsPage() {
     const query = productSearch.trim().toLowerCase();
     return skus
       .map((sku) => ({ sku, name: products.get(sku.productId)?.name || sku.sku }))
-      .filter((row) => !query || `${row.name} ${row.sku.sku}`.toLowerCase().includes(query))
+      .filter((row) => !query || wordsMatch(query, row.name, row.sku.sku))
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [skus, products, productSearch]);
 

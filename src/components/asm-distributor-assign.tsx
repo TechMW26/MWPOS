@@ -1,5 +1,6 @@
 'use client';
 
+import { distributorMatches } from '@/lib/client/distributor-search';
 import { useEffect, useMemo, useState } from 'react';
 import { Loader2, Search, Store } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -30,7 +31,7 @@ export function AsmDistributorAssign({ asmUid, onChanged }: { asmUid: string; on
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (distributors ?? [])
-      .filter((item) => !q || `${item.code ?? ''} ${item.name} ${item.city ?? ''}`.toLowerCase().includes(q))
+      .filter((item) => !q || distributorMatches(item, q))
       .sort((a, b) => Number(b.asmId === asmUid) - Number(a.asmId === asmUid) || a.name.localeCompare(b.name));
   }, [distributors, query, asmUid]);
   const assignedCount = (distributors ?? []).filter((item) => item.asmId === asmUid).length;

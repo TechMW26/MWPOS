@@ -30,6 +30,11 @@ export function OrderHistory({ basePath, newOrderHref }: { basePath: string; new
   const [distributorId, setDistributorId] = useState("");
   const [asmId, setAsmId] = useState("");
   const [search, setSearch] = useState("");
+  // Opened from the top search bar: /orders?search=...
+  useEffect(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get("search");
+    if (fromUrl) setSearch(fromUrl);
+  }, []);
 
   const loadOrders = useCallback((refresh = false) => {
     if (refresh) setRefreshing(true);
@@ -49,15 +54,21 @@ export function OrderHistory({ basePath, newOrderHref }: { basePath: string; new
   const statuses = useMemo(() => Array.from(new Set(orders.map((order) => order.status))).sort(), [orders]);
   const filtered = useMemo(() => {
     const cutoff = Date.now() - Number(days) * 24 * 60 * 60 * 1000;
-    const query = search.trim().toLowerCase();
+    // Every word must match somewhere: order no. (with or without #), distributor name / code / city / phone, ASM, C&F, status, amount.
+    const words = search.trim().toLowerCase().replace(/#/g, " ").split(/\s+/).filter(Boolean);
     return orders.filter((order) => {
       if (Date.parse(order.createdAt) < cutoff) return false;
       if (status && order.status !== status) return false;
       if (distributorId && order.distributorId !== distributorId) return false;
       if (asmId && order.asmId !== asmId) return false;
-      if (!query) return true;
-      return [order.id, order.context?.distributor?.name, order.context?.asm?.name, order.context?.placedBy?.name]
-        .some((value) => String(value || "").toLowerCase().includes(query));
+      if (!words.length) return true;
+      const text = [
+        order.id, order.context?.distributor?.name, order.context?.distributor?.code, order.context?.distributor?.city,
+        order.context?.distributor?.phone, order.context?.asm?.name, order.context?.placedBy?.name, order.context?.cf?.name,
+        String(order.status || "").replace(/_/g, " "), Math.round((order.totalPaise || 0) / 100),
+      ].map((value) => String(value ?? "").toLowerCase()).join(" ");
+      const digits = text.replace(/\D/g, " ");
+      return words.every((word) => text.includes(word) || (/^\d{3,}$/.test(word) && digits.includes(word)) || (/^(mwd-?)?\d+$/.test(word) && String(order.context?.distributor?.code || "").toLowerCase().endsWith(word.replace(/^mwd-?/, "").padStart(4, "0"))));
     });
   }, [orders, days, status, distributorId, asmId, search]);
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { wordsMatch } from "@/lib/client/people-search";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -87,7 +88,7 @@ export function AsmOrderPos({ mode = "asm" }: { mode?: "asm" | "cf" }) {
     const query = search.trim().toLowerCase();
     return pricedSkus.filter((sku) => {
       const product = productsById.get(sku.productId);
-      return !query || `${product?.name || ""} ${product?.brand || ""} ${sku.sku} ${sku.unit}`.toLowerCase().includes(query);
+      return !query || wordsMatch(query, product?.name, product?.brand, sku.sku, sku.unit);
     });
   }, [pricedSkus, productsById, search]);
 

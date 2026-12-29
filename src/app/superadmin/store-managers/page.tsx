@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { Check, X, UserPlus, Loader2, ExternalLink, Plus, Trash2 } from 'lucide-react';
+import { SearchBox } from '@/components/ui/search-box';
+import { personMatches } from '@/lib/client/people-search';
 import Link from 'next/link';
 import { useRealtimeList } from '@/lib/hooks/use-realtime-list';
 import { usePortal } from '@/lib/client/use-portal';
@@ -60,6 +62,8 @@ export default function AsmPage() {
     equalValue: 'ASM',
   });
   const managers = liveManagers;
+  const [asmSearch, setAsmSearch] = useState('');
+  const shownManagers = managers.filter((m) => personMatches(m, asmSearch));
 
   function getDistrictsForLocation(state: string): string[] {
     return getDistrictsForState(state);
@@ -137,7 +141,8 @@ export default function AsmPage() {
         ...(addAltPhone.trim() ? { altPhone: addAltPhone.trim() } : {}),
       };
       const result = await createUserChecked(body);
-      if (!result.ok) { setTakeover({ body, conflicts: result.conflicts }); return; }
+      // Region already taken: close the form and show the big warning instead.
+      if (!result.ok) { setShowAdd(false); setTakeover({ body, conflicts: result.conflicts }); return; }
       finishAdd(result.user.region);
     } catch (e: any) { setActionMsg('Error: ' + (e.message || 'Failed')); }
     finally { setAdding(false); }
@@ -155,7 +160,7 @@ export default function AsmPage() {
     try {
       const result = await createUserChecked(takeover.body, true);
       if (result.ok) { setTakeover(null); finishAdd(result.user.region); }
-    } catch (e: any) { setTakeover(null); setActionMsg('Error: ' + (e.message || 'Failed')); }
+    } catch (e: any) { setTakeover(null); setShowAdd(true); setActionMsg('Error: ' + (e.message || 'Failed')); }
     finally { setTakeoverBusy(false); }
   }
 
@@ -178,7 +183,7 @@ export default function AsmPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">{live ? 'Live updates on' : 'Auto refresh on'}</p>
-        <Button className="w-full sm:w-auto" onClick={() => setShowAdd(true)}><UserPlus className="h-4 w-4 mr-2" />Add ASM</Button>
+        <Button className="w-full sm:w-auto" onClick={() => { setActionMsg(''); setShowAdd(true); }}><UserPlus className="h-4 w-4 mr-2" />Add ASM</Button>
       </div>
 
       {actionMsg && (
@@ -187,10 +192,11 @@ export default function AsmPage() {
         </div>
       )}
 
-      <RegionTakeoverDialog open={Boolean(takeover)} role="ASM" newName={addName || addPhone} conflicts={takeover?.conflicts ?? []} busy={takeoverBusy} onYes={confirmTakeover} onNo={() => setTakeover(null)} />
+      <RegionTakeoverDialog open={Boolean(takeover)} role="ASM" newName={addName || addPhone} conflicts={takeover?.conflicts ?? []} busy={takeoverBusy} onYes={confirmTakeover} onNo={() => { setTakeover(null); setShowAdd(true); }} />
 
       <Modal open={showAdd} title="Add ASM (Area Sales Manager)" onClose={() => setShowAdd(false)}>
             <form onSubmit={handleAdd} className="space-y-5">
+              {actionMsg && !actionMsg.startsWith('ASM created') && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{actionMsg}</p>}
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                   <label className="text-sm font-medium block mb-1">Display Name</label>
@@ -257,9 +263,10 @@ export default function AsmPage() {
           )}
 
           <Card>
-            <CardHeader><CardTitle>All ASMs ({managers.length})</CardTitle></CardHeader>
+            <CardHeader><CardTitle>All ASMs ({asmSearch ? `${shownManagers.length} of ${managers.length}` : managers.length})</CardTitle></CardHeader>
             <CardContent>
-              <DataTable data={managers} columns={[
+              <SearchBox className="mb-4" value={asmSearch} onChange={setAsmSearch} placeholder="Search ASM name, phone or district" />
+              <DataTable data={shownManagers} columns={[
                 { key: 'displayName', header: 'Name', render: (m) => (
                   <Link href={`${base}/store-managers/${m.uid}`} className="text-blue-600 hover:underline font-medium flex items-center gap-1">
                     {m.displayName || m.phone} <ExternalLink className="h-3 w-3" />
@@ -293,7 +300,7 @@ export default function AsmPage() {
                 }},
                 { key: 'isActive', header: 'Active', render: (m) => m.isActive ? <Badge variant="success">Yes</Badge> : <Badge variant="destructive">No</Badge> },
                 { key: 'createdAt', header: 'Joined', render: (m) => new Date(m.createdAt).toLocaleDateString() },
-              ]} emptyMessage="No ASMs. Click 'Add ASM' to create one." />
+              ]} emptyMessage={asmSearch ? 'No ASM matches this search.' : "No ASMs. Click 'Add ASM' to create one."} />
             </CardContent>
           </Card>
         </>

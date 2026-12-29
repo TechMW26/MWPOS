@@ -84,7 +84,7 @@ export function AdminOverview() {
   const c = stats?.counts;
 
   return (
-    <section className="space-y-4">
+    <section className="min-w-0 space-y-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <TeamCard href={`${base}/store-managers`} title="ASMs" value={c?.asms.total ?? "-"} note={c ? `${c.asms.approved} approved${c.asms.pending ? ` \u00B7 ${c.asms.pending} waiting` : ""}` : "Loading..."} icon={<UserCircle className="h-6 w-6" weight="fill" />} tone="from-blue-600 to-indigo-600" />
         <TeamCard href={`${base}/cfs`} title="C&F" value={c?.cfs.total ?? "-"} note={c ? `${c.cfs.withAsms} with ASMs linked` : "Loading..."} icon={<Warehouse className="h-6 w-6" weight="fill" />} tone="from-violet-600 to-fuchsia-600" />
@@ -92,7 +92,7 @@ export function AdminOverview() {
         <TeamCard href={`${base}/orders`} title="Orders (30 days)" value={c?.orders30 ?? "-"} note="Cancelled not counted" icon={<Truck className="h-6 w-6" weight="fill" />} tone="from-orange-500 to-rose-500" />
       </div>
 
-      <div className="rounded-2xl border bg-white p-4 shadow-sm">
+      <div className="min-w-0 rounded-2xl border bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-lg font-extrabold text-slate-900">Distributor orders &amp; payments</h2>
@@ -104,7 +104,7 @@ export function AdminOverview() {
         <div ref={boxRef} className="relative mt-3">
           <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full items-center gap-3 rounded-xl border-2 border-slate-200 bg-slate-50 px-3 py-3 text-left hover:border-blue-400">
             <Storefront className="h-5 w-5 text-blue-600" weight="fill" />
-            <span className="flex-1 truncate font-semibold text-slate-800">{picked ? `${picked.name}${picked.code ? ` (${picked.code})` : ""}` : "Select a distributor"}</span>
+            <span className="min-w-0 flex-1 truncate font-semibold text-slate-800">{picked ? `${picked.name}${picked.code ? ` (${picked.code})` : ""}` : "Select a distributor"}</span>
             {picked && <span role="button" tabIndex={0} onClick={(event) => { event.stopPropagation(); setPicked(null); }} className="rounded-full p-1 hover:bg-slate-200"><X className="h-4 w-4" /></span>}
             <CaretDown className="h-4 w-4 text-slate-500" weight="bold" />
           </button>
@@ -134,23 +134,29 @@ export function AdminOverview() {
         {detail && (
           <div className="mt-4 space-y-3">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <div className="rounded-xl bg-slate-50 p-3"><p className="text-[11px] font-bold uppercase text-slate-500">Orders</p><p className="text-lg font-extrabold">{detail.summary.totalOrders}</p></div>
-              <div className="rounded-xl bg-emerald-50 p-3"><p className="text-[11px] font-bold uppercase text-emerald-700">Paid</p><p className="text-lg font-extrabold text-emerald-800">{rupees(detail.summary.paidPaise)}</p></div>
-              <div className="rounded-xl bg-amber-50 p-3"><p className="text-[11px] font-bold uppercase text-amber-700">On Khata (due)</p><p className="text-lg font-extrabold text-amber-800">{rupees(detail.summary.creditPaise)}</p></div>
-              <div className="rounded-xl bg-orange-50 p-3"><p className="text-[11px] font-bold uppercase text-orange-700">To verify</p><p className="text-lg font-extrabold text-orange-800">{rupees(detail.summary.pendingPaise)}</p></div>
+              <div className="min-w-0 rounded-xl bg-slate-50 p-3"><p className="text-[11px] font-bold uppercase text-slate-500">Orders</p><p className="text-[15px] font-extrabold [overflow-wrap:anywhere] sm:text-lg">{detail.summary.totalOrders}</p></div>
+              <div className="min-w-0 rounded-xl bg-emerald-50 p-3"><p className="text-[11px] font-bold uppercase text-emerald-700">Paid</p><p className="text-[15px] font-extrabold [overflow-wrap:anywhere] text-emerald-800 sm:text-lg">{rupees(detail.summary.paidPaise)}</p></div>
+              <div className="min-w-0 rounded-xl bg-amber-50 p-3"><p className="text-[11px] font-bold uppercase text-amber-700">On Khata (due)</p><p className="text-[15px] font-extrabold [overflow-wrap:anywhere] text-amber-800 sm:text-lg">{rupees(detail.summary.creditPaise)}</p></div>
+              <div className="min-w-0 rounded-xl bg-orange-50 p-3"><p className="text-[11px] font-bold uppercase text-orange-700">To verify</p><p className="text-[15px] font-extrabold [overflow-wrap:anywhere] text-orange-800 sm:text-lg">{rupees(detail.summary.pendingPaise)}</p></div>
             </div>
             {recent.length === 0 && <p className="rounded-xl bg-slate-50 p-4 text-center text-sm text-slate-500">No orders yet from this distributor.</p>}
             <ul className="divide-y rounded-xl border">
               {recent.map((order) => (
                 <li key={order.id}>
-                  <Link href={`${base}/orders/${order.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-3 hover:bg-slate-50">
-                    <span className="min-w-0 flex-1">
-                      <span className="block font-bold text-slate-900">#{orderNumber(order.id)}</span>
-                      <span className="flex items-center gap-1 text-xs text-slate-500"><Clock className="h-3 w-3" />{timeAgo(order.createdAt)}{order.source.name ? ` \u00B7 by ${order.source.name}` : ""}</span>
+                  {/* Phone: number + amount on top, chips below. Wide screen: one line. */}
+                  <Link href={`${base}/orders/${order.id}`} className="block px-3 py-3 hover:bg-slate-50 sm:flex sm:items-center sm:gap-3">
+                    <span className="flex items-start justify-between gap-3 sm:min-w-0 sm:flex-1">
+                      <span className="min-w-0">
+                        <span className="block font-bold text-slate-900">{orderNumber(order.id)}</span>
+                        <span className="flex min-w-0 items-center gap-1 text-xs text-slate-500"><Clock className="h-3 w-3 shrink-0" /><span className="truncate">{timeAgo(order.createdAt)}{order.source.name ? ` \u00B7 by ${order.source.name}` : ""}</span></span>
+                      </span>
+                      <span className="shrink-0 text-right font-extrabold text-slate-900 sm:hidden">{rupees(order.totalPaise)}</span>
                     </span>
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${STAGE_CHIP[order.stage].cls}`}>{order.stage === "DELIVERED" && <CheckCircle className="mr-0.5 inline h-3 w-3" weight="fill" />}{STAGE_CHIP[order.stage].label}</span>
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${PAYMENT_TONE_CLASS[order.payment.tone]}`}>{order.payment.label}</span>
-                    <span className="w-24 text-right font-extrabold text-slate-900">{rupees(order.totalPaise)}</span>
+                    <span className="mt-2 flex flex-wrap items-center gap-1.5 sm:mt-0 sm:shrink-0">
+                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${STAGE_CHIP[order.stage].cls}`}>{order.stage === "DELIVERED" && <CheckCircle className="mr-0.5 inline h-3 w-3" weight="fill" />}{STAGE_CHIP[order.stage].label}</span>
+                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${PAYMENT_TONE_CLASS[order.payment.tone]}`}>{order.payment.label}</span>
+                    </span>
+                    <span className="hidden w-32 shrink-0 text-right font-extrabold text-slate-900 sm:block">{rupees(order.totalPaise)}</span>
                   </Link>
                 </li>
               ))}

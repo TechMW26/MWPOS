@@ -9,6 +9,8 @@ import { Input } from '@/components/ui/input';
 import { ConfirmDialog, Modal } from '@/components/ui/modal';
 import { fetchWithTimeout, jsonOrError } from '@/lib/client/fetch-timeout';
 import { UserPlus, Loader2, X, Check, Trash2, Edit3 } from 'lucide-react';
+import { SearchBox } from '@/components/ui/search-box';
+import { personMatches } from '@/lib/client/people-search';
 import { useRealtimeList } from '@/lib/hooks/use-realtime-list';
 import { usePortal } from '@/lib/client/use-portal';
 import { PhoneInput } from '@/components/ui/phone-input';
@@ -40,6 +42,9 @@ export default function UsersPage() {
   const { base, isAdmin } = usePortal();
   // Admin only manages ASM, C&F and Distributor users; other accounts are not shown.
   const users = isAdmin ? allUsers.filter((u: any) => ['ASM', 'C_AND_F', 'DISTRIBUTOR'].includes(u.role)) : allUsers;
+  const [userSearch, setUserSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState('');
+  const shownUsers = users.filter((u: any) => (!roleFilter || u.role === roleFilter) && personMatches(u, userSearch));
 
   async function handleAddUser(e: React.FormEvent) {
     e.preventDefault();
@@ -56,7 +61,8 @@ export default function UsersPage() {
         ...(needsRegion ? { regionIds } : {}),
       };
       const result = await createUserChecked(body);
-      if (!result.ok) { setTakeover({ body, conflicts: result.conflicts }); return; }
+      // Region already taken: close the form and show the big warning instead.
+      if (!result.ok) { setShowAddUser(false); setTakeover({ body, conflicts: result.conflicts }); return; }
       finishAddUser(String(body.role), result.user.region);
     } catch (e: any) {
       setActionMsg('Error: ' + (e.message || 'Failed'));
@@ -76,7 +82,7 @@ export default function UsersPage() {
     try {
       const result = await createUserChecked(takeover.body, true);
       if (result.ok) { const role = String(takeover.body.role); setTakeover(null); finishAddUser(role, result.user.region); }
-    } catch (e: any) { setTakeover(null); setActionMsg('Error: ' + (e.message || 'Failed')); }
+    } catch (e: any) { setTakeover(null); setShowAddUser(true); setActionMsg('Error: ' + (e.message || 'Failed')); }
     finally { setTakeoverBusy(false); }
   }
 
@@ -165,7 +171,7 @@ export default function UsersPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">{live ? 'Live updates on' : 'Auto refresh on'}</p>
-        <Button className="w-full sm:w-auto" onClick={() => setShowAddUser(true)}><UserPlus className="h-4 w-4 mr-2" />Add User</Button>
+        <Button className="w-full sm:w-auto" onClick={() => { setActionMsg(''); setShowAddUser(true); }}><UserPlus className="h-4 w-4 mr-2" />Add User</Button>
       </div>
 
       {actionMsg && (
@@ -174,10 +180,11 @@ export default function UsersPage() {
         </div>
       )}
 
-      <RegionTakeoverDialog open={Boolean(takeover)} role={takeover?.body.role === 'C_AND_F' ? 'C_AND_F' : 'ASM'} newName={addForm.displayName || addForm.phone} conflicts={takeover?.conflicts ?? []} busy={takeoverBusy} onYes={confirmTakeover} onNo={() => setTakeover(null)} />
+      <RegionTakeoverDialog open={Boolean(takeover)} role={takeover?.body.role === 'C_AND_F' ? 'C_AND_F' : 'ASM'} newName={addForm.displayName || addForm.phone} conflicts={takeover?.conflicts ?? []} busy={takeoverBusy} onYes={confirmTakeover} onNo={() => { setTakeover(null); setShowAddUser(true); }} />
 
       <Modal open={showAddUser} title="Add New User" onClose={() => setShowAddUser(false)} className="max-w-2xl">
             <form onSubmit={handleAddUser} className="space-y-4">
+              {actionMsg && !actionMsg.startsWith('User created') && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{actionMsg}</p>}
               <div>
                 <label className="text-sm font-medium block mb-1">Phone Number</label>
                 <PhoneInput
@@ -287,8 +294,18 @@ export default function UsersPage() {
           <p className="text-destructive font-medium">{error}</p>
         </CardContent></Card>
       ) : (
-        <Card><CardHeader><CardTitle>All Users ({users.length})</CardTitle></CardHeader><CardContent>
-          <DataTable data={users} columns={[
+        <Card><CardHeader><CardTitle>All Users ({userSearch || roleFilter ? `${shownUsers.length} of ${users.length}` : users.length})</CardTitle></CardHeader><CardContent>
+          <div className="mb-4 flex flex-col gap-2 sm:flex-row">
+            <SearchBox className="flex-1" value={userSearch} onChange={setUserSearch} placeholder="Search name, phone or district" />
+            <select aria-label="Filter by role" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} className="h-11 rounded-lg border bg-background px-3 text-sm sm:w-48">
+              <option value="">All roles</option>
+              <option value="ASM">ASM</option>
+              <option value="C_AND_F">C&amp;F</option>
+              <option value="DISTRIBUTOR">Distributor</option>
+              {!isAdmin && <option value="ADMIN">Admin</option>}
+            </select>
+          </div>
+          <DataTable data={shownUsers} columns={[
             { key: 'phone', header: 'Phone', render: (u) => <div><p>{u.phone || '\u2014'}</p>{u.altPhone && <a href={`tel:${u.altPhone}`} className="text-xs text-primary hover:underline">Alt: {u.altPhone}</a>}</div> },
             { key: 'displayName', header: 'Name' },
             { key: 'role', header: 'Role', render: (u) => (
@@ -321,7 +338,7 @@ export default function UsersPage() {
                 {!isAdmin && <Button size="sm" variant="ghost" className="h-7 px-1.5 text-destructive" onClick={() => setDeleteUserId(u.uid)}><Trash2 className="h-3 w-3" /></Button>}
               </div>
             )},
-          ]} emptyMessage="No users found. Click 'Add User' to create one." />
+          ]} emptyMessage={userSearch || roleFilter ? 'No user matches this search.' : "No users found. Click 'Add User' to create one."} />
         </CardContent></Card>
       )}
       <ConfirmDialog open={Boolean(deleteUserId)} title="Delete user?" message="This permanently deletes the user account and cannot be undone." confirmLabel="Delete user" danger onClose={() => setDeleteUserId(null)} onConfirm={handleDelete} />

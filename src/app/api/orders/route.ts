@@ -43,6 +43,8 @@ async function getOrderContext(orders: Order[], includeHistory: boolean) {
         id: order.distributorId,
         name: stores[order.distributorId]?.name || "Unknown distributor",
         phone: stores[order.distributorId]?.phone || null,
+        code: stores[order.distributorId]?.code || null,
+        city: stores[order.distributorId]?.city || null,
       },
       asm: order.asmId ? { uid: order.asmId, name: users[order.asmId]?.displayName || "Unknown ASM", role: users[order.asmId]?.role || "ASM" } : null,
       placedBy: { uid: order.placedByUid, name: users[order.placedByUid]?.displayName || "Unknown user", role: users[order.placedByUid]?.role || null },

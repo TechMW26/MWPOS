@@ -2,6 +2,7 @@
 
 import { fetchWithTimeout, SLOW_SERVER_MESSAGE } from '@/lib/client/fetch-timeout';
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, Loader2, Plus, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { SalesRegion } from '@/lib/regions/region-types';
@@ -54,7 +55,9 @@ export function RegionTakeoverDialog({ open, role, newName, conflicts, busy, onY
 
   const roleName = role === 'ASM' ? 'ASM' : 'C&F';
   const existing = Array.from(new Set(conflicts.map((conflict) => conflict.name)));
-  return <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-4" role="alertdialog" aria-modal="true" aria-labelledby="region-takeover-title">
+  if (typeof document === 'undefined') return null;
+  // Own layer on <body>, above every form modal, so it is never hidden behind the form.
+  return createPortal(<div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 p-4" role="alertdialog" aria-modal="true" aria-labelledby="region-takeover-title">
     <div className="relative w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl">
       <button type="button" onClick={onNo} disabled={busy} aria-label="Close" className="absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 disabled:opacity-50"><X className="h-5 w-5" /></button>
       <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100"><AlertTriangle className="h-8 w-8 text-amber-600" /></div>
@@ -79,7 +82,7 @@ export function RegionTakeoverDialog({ open, role, newName, conflicts, busy, onY
         </Button>
       </div>
     </div>
-  </div>;
+  </div>, document.body);
 }
 
 // State -> Region rows. Used where an ASM or C&F is created: their territory
