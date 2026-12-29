@@ -46,7 +46,23 @@ export async function getSession(): Promise<SessionData | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (!token) return null;
-  return verifySessionToken(token);
+  const session = await verifySessionToken(token);
+  if (session?.role === "DISTRIBUTOR") return withFreshStores(session);
+  return session;
+}
+
+// The login cookie keeps the distributor's stores from the moment they logged in.
+// A store linked to them later (Admin / ASM / C&F added it with their number) would
+// stay invisible until they log out and in again, so read the links fresh each time.
+export async function withFreshStores(session: SessionData): Promise<SessionData> {
+  try {
+    const { adminDb } = await import("@/lib/db/admin");
+    const links = ((await adminDb.ref(`userStoreMemberships/${session.uid}`).get()).val() as Record<string, unknown> | null) ?? {};
+    const ids = Object.keys(links);
+    return { ...session, storeIds: ids, distributorIds: ids };
+  } catch {
+    return session;
+  }
 }
 
 export async function clearSession(): Promise<void> {
