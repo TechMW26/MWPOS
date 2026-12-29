@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ConfirmDialog, Modal } from '@/components/ui/modal';
+import { fetchWithTimeout, jsonOrError } from '@/lib/client/fetch-timeout';
 import { UserPlus, Loader2, X, Check, Trash2, Edit3 } from 'lucide-react';
 import { useRealtimeList } from '@/lib/hooks/use-realtime-list';
 import { usePortal } from '@/lib/client/use-portal';
@@ -32,6 +33,7 @@ export default function UsersPage() {
   const [actionMsg, setActionMsg] = useState('');
   const [editingUser, setEditingUser] = useState<any>(null);
   const [deleteUserId, setDeleteUserId] = useState<string | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
   const [editForm, setEditForm] = useState({ phone: '', phoneCode: '+91', displayName: '', role: 'ASM', approvalStatus: '', districtId: '', cfId: '', avatarUrl: '', isActive: true, altPhone: '' });
 
   const { data: allUsers, loading, error, live } = useRealtimeList({ path: 'users', fallbackUrl: '/api/users' });
@@ -79,24 +81,32 @@ export default function UsersPage() {
   }
 
   async function handleRoleChange(uid: string, newRole: string) {
-    await fetch('/api/users', {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ uid, role: newRole }),
-    });
+    try {
+      const response = await fetchWithTimeout('/api/users', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uid, role: newRole }),
+      });
+      await jsonOrError(response, 'Could not change role');
+      setActionMsg('Role updated');
+    } catch (e: any) { setActionMsg('Error: ' + (e.message || 'Failed')); }
   }
 
   async function handleApproval(uid: string, approvalStatus: 'APPROVED' | 'REJECTED') {
-    await fetch('/api/users', {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ uid, approvalStatus }),
-    });
-    setActionMsg('Approval updated');
+    try {
+      const response = await fetchWithTimeout('/api/users', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uid, approvalStatus }),
+      });
+      await jsonOrError(response, 'Could not update approval');
+      setActionMsg('Approval updated');
+    } catch (e: any) { setActionMsg('Error: ' + (e.message || 'Failed')); }
   }
 
   function openEdit(user: any) {
     setEditingUser(user);
     setEditForm({
-      phone: user.phone || '',
+      // Show only the 10-digit number; +91 is in the code box.
+      phone: String(user.phone || '').replace(/^\+91\s*/, ''),
       phoneCode: '+91',
       displayName: user.displayName || '',
       role: user.role || 'ASM',
@@ -110,8 +120,10 @@ export default function UsersPage() {
   }
 
   async function handleEditSave() {
-    if (!editingUser) return;
-    const response = await fetch('/api/users', {
+    if (!editingUser || savingEdit) return;
+    setSavingEdit(true);
+    try {
+    const response = await fetchWithTimeout('/api/users', {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         uid: editingUser.uid,
@@ -127,19 +139,26 @@ export default function UsersPage() {
         altPhone: editForm.altPhone.trim() || null,
       }),
     });
-    if (!response.ok) {
-      const data = await response.json().catch(() => null);
-      setActionMsg('Error: ' + (data?.message || 'Could not update user'));
-      return;
-    }
+    await jsonOrError(response, 'Could not update user');
     setActionMsg('User updated');
     setEditingUser(null);
+    } catch (e: any) {
+      setActionMsg('Error: ' + (e.message || 'Could not update user'));
+    } finally {
+      setSavingEdit(false);
+    }
   }
 
   async function handleDelete() {
     if (!deleteUserId) return;
-    await fetch('/api/users?uid=' + deleteUserId, { method: 'DELETE' });
-    setActionMsg('User deleted');
+    const uid = deleteUserId;
+    setDeleteUserId(null);
+    setActionMsg('Deleting...');
+    try {
+      const response = await fetchWithTimeout('/api/users?uid=' + uid, { method: 'DELETE' });
+      await jsonOrError(response, 'Could not delete user');
+      setActionMsg('User deleted');
+    } catch (e: any) { setActionMsg('Error: ' + (e.message || 'Could not delete user')); }
   }
 
   return (
@@ -254,7 +273,7 @@ export default function UsersPage() {
               <label className="text-sm font-medium">Active</label>
               <input type="checkbox" checked={editForm.isActive} onChange={e => setEditForm({ ...editForm, isActive: e.target.checked })} className="h-4 w-4" />
             </div>
-            <Button onClick={handleEditSave}>Save Changes</Button>
+            <Button onClick={handleEditSave} disabled={savingEdit}>{savingEdit ? 'Saving...' : 'Save Changes'}</Button>
           </div>
       </Modal>
 

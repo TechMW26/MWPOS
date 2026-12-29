@@ -33,11 +33,16 @@ export async function GET(request: Request) {
   return NextResponse.json(users.map(({ uid, email, phone, altPhone, displayName, role, approvalStatus, isActive, districtId, locations, cfId, createdAt, lastLoginAt }) => ({ uid, email, phone, altPhone: altPhone ?? null, displayName, role, approvalStatus, isActive, districtId, locations, cfId, createdAt, lastLoginAt })));
 }
 
+// Adding / editing people does several database steps; give it time instead of failing half-way.
+export const maxDuration = 60;
+
 export async function POST(request: Request) {
   const session = await getSession();
   if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
   requireRole(session, "SUPERADMIN", "ADMIN");
 
+  const started = Date.now();
+  const step = (label: string) => console.info(`[users.POST] ${label} +${Date.now() - started}ms`);
   try {
     const body = await request.json();
     const { email, phone, displayName, role, takeover } = body;
@@ -52,6 +57,8 @@ export async function POST(request: Request) {
     // ASM / C&F chosen by State -> Region: the region's districts become their territory.
     const regionIds: string[] = Array.isArray(body.regionIds) ? Array.from(new Set((body.regionIds as unknown[]).filter((item): item is string => typeof item === "string"))) : [];
     const regions = regionIds.length && (role === "ASM" || role === "C_AND_F") ? await listSalesRegions() : [];
+    if (!phone) return NextResponse.json({ message: "Phone number required" }, { status: 400 });
+    try { normalizePhoneNumber(String(phone)); } catch (error) { return NextResponse.json({ message: error instanceof Error ? error.message : "Mobile number is not valid" }, { status: 400 }); }
     if (regionIds.length && (role === "ASM" || role === "C_AND_F")) {
       const picked = regions.filter((item) => regionIds.includes(item.id));
       if (picked.length !== regionIds.length) return NextResponse.json({ message: "Choose a valid region" }, { status: 400 });
@@ -71,6 +78,7 @@ export async function POST(request: Request) {
     const conflicts = regionRole
       ? await findRegionConflicts(regionRole, regionKeysOf({ districtId: districtId || null, locations: Array.isArray(locations) ? locations : undefined }))
       : [];
+    step(`checked region (${conflicts.length} conflicts)`);
     if (conflicts.length && takeover !== true) {
       // Show the region name next to the district, e.g. "Malwa (Indore, Madhya Pradesh)".
       const allRegions = regions.length ? regions : await listSalesRegions().catch(() => []);
@@ -91,6 +99,7 @@ export async function POST(request: Request) {
       locations: locations || undefined,
       createdByRole: session.role,
     });
+    step("user created");
     if (altPhone) {
       await adminDb.ref(`users/${user.uid}`).update({ altPhone });
       (user as User & { altPhone?: string | null }).altPhone = altPhone;
@@ -109,8 +118,10 @@ export async function POST(request: Request) {
       }
     }
 
+    step("done");
     return NextResponse.json({ ...user, region }, { status: 201 });
   } catch (error) {
+    console.error("[users.POST] failed", Date.now() - started, "ms:", error instanceof Error ? error.message : error);
     return NextResponse.json({ message: error instanceof Error ? error.message : "Failed to create user" }, { status: 500 });
   }
 }
@@ -124,9 +135,10 @@ export async function PATCH(request: Request) {
     const parsed = updateUserSchema.safeParse(body);
     if (!parsed.success) return NextResponse.json({ message: "Invalid data" }, { status: 400 });
 
+    // Read the person once; every step below only runs when something really changed.
+    const target = (await adminDb.ref(`users/${parsed.data.uid}`).get()).val() as User | null;
+    if (!target) return NextResponse.json({ message: "User not found" }, { status: 404 });
     if (session.role === "ADMIN") {
-      const target = (await adminDb.ref(`users/${parsed.data.uid}`).get()).val() as User | null;
-      if (!target) return NextResponse.json({ message: "User not found" }, { status: 404 });
       if (!ADMIN_MANAGED_ROLES.includes(target.role) || (parsed.data.role && !ADMIN_MANAGED_ROLES.includes(parsed.data.role))) {
         return NextResponse.json({ message: "You can edit ASM, C&F or Distributor users only" }, { status: 403 });
       }
@@ -134,12 +146,10 @@ export async function PATCH(request: Request) {
 
     const updates: Record<string, unknown> = { updatedAt: new Date().toISOString() };
 
-    if (parsed.data.role) {
-      requireRole(session, "SUPERADMIN", "ADMIN");
+    if (parsed.data.role && parsed.data.role !== target.role) {
       await updateUserRole(parsed.data.uid, parsed.data.role, session);
     }
-    if (parsed.data.approvalStatus) {
-      requireRole(session, "SUPERADMIN", "ADMIN");
+    if (parsed.data.approvalStatus && parsed.data.approvalStatus !== target.approvalStatus) {
       await updateApprovalStatus(parsed.data.uid, parsed.data.approvalStatus, session);
     }
     if (parsed.data.displayName) {
@@ -147,30 +157,42 @@ export async function PATCH(request: Request) {
     }
     if (parsed.data.phone !== undefined) {
       if (!parsed.data.phone) throw new Error("Phone number cannot be removed");
-      const phone = normalizePhoneNumber(parsed.data.phone);
-      const duplicateUser = await findUserByPhone(phone);
-      if (duplicateUser && duplicateUser.uid !== parsed.data.uid) {
-        throw new Error("A user with this phone already exists");
-      }
-
-      const userSnap = await adminDb.ref(`users/${parsed.data.uid}`).get();
-      if (!userSnap.exists()) throw new Error("User not found");
-      const user = userSnap.val() as User;
-      const firebaseAuth = getFirebaseAdminAuth();
-      let firebaseUid = user.firebaseUid;
-      if (firebaseUid) {
-        await firebaseAuth.updateUser(firebaseUid, { phoneNumber: phone });
-      } else {
-        try {
-          firebaseUid = (await firebaseAuth.getUserByPhoneNumber(phone)).uid;
-        } catch (error) {
-          const code = typeof error === "object" && error && "code" in error ? String(error.code) : "";
-          if (code !== "auth/user-not-found") throw error;
-          firebaseUid = (await firebaseAuth.createUser({ phoneNumber: phone, displayName: user.displayName })).uid;
+      let phone: string;
+      try { phone = normalizePhoneNumber(parsed.data.phone); } catch { return NextResponse.json({ message: "Mobile number is not valid" }, { status: 400 }); }
+      let current: string | null = null;
+      try { current = target.phone ? normalizePhoneNumber(target.phone) : null; } catch { current = null; }
+      // Same number as before: nothing to do (no login account change).
+      if (phone !== current) {
+        const duplicateUser = await findUserByPhone(phone);
+        if (duplicateUser && duplicateUser.uid !== parsed.data.uid) {
+          return NextResponse.json({ message: "A user with this phone already exists" }, { status: 409 });
         }
-        updates.firebaseUid = firebaseUid;
+        const firebaseAuth = getFirebaseAdminAuth();
+        const codeOf = (error: unknown) => typeof error === "object" && error && "code" in error ? String((error as { code: unknown }).code) : "";
+        let firebaseUid: string | null = null;
+        try {
+          if (target.firebaseUid) {
+            await firebaseAuth.updateUser(target.firebaseUid, { phoneNumber: phone });
+            firebaseUid = target.firebaseUid;
+          }
+        } catch (error) {
+          if (codeOf(error) === "auth/phone-number-already-exists") {
+            return NextResponse.json({ message: "This number is already used by another login" }, { status: 409 });
+          }
+          if (codeOf(error) !== "auth/user-not-found") throw error;
+        }
+        if (!firebaseUid) {
+          // No real login account behind this user yet: find or make one for the new number.
+          try {
+            firebaseUid = (await firebaseAuth.getUserByPhoneNumber(phone)).uid;
+          } catch (error) {
+            if (codeOf(error) !== "auth/user-not-found") throw error;
+            firebaseUid = (await firebaseAuth.createUser({ phoneNumber: phone, displayName: target.displayName })).uid;
+          }
+          updates.firebaseUid = firebaseUid;
+        }
+        updates.phone = phone;
       }
-      updates.phone = phone;
     }
     if (parsed.data.districtId !== undefined) {
       updates.districtId = parsed.data.districtId;
@@ -216,10 +238,15 @@ export async function DELETE(request: Request) {
     const userSnap = await adminDb.ref(`users/${uid}`).get();
     const user = userSnap.exists() ? userSnap.val() as User : null;
     if (user?.firebaseUid) {
-      await getFirebaseAdminAuth().deleteUser(user.firebaseUid);
+      try {
+        await getFirebaseAdminAuth().deleteUser(user.firebaseUid);
+      } catch (error) {
+        // Some older users never had a login account: still remove the record.
+        const code = typeof error === "object" && error && "code" in error ? String((error as { code: unknown }).code) : "";
+        if (code !== "auth/user-not-found") throw error;
+      }
     }
-    await adminDb.ref(`users/${uid}`).remove();
-    await adminDb.ref(`userStoreMemberships/${uid}`).remove();
+    await adminDb.ref().update({ [`users/${uid}`]: null, [`userStoreMemberships/${uid}`]: null });
     return NextResponse.json({ success: true });
   } catch (error) {
     return NextResponse.json({ message: error instanceof Error ? error.message : "Failed" }, { status: 500 });
