@@ -29,6 +29,7 @@ async function databaseHeaders(extra: Record<string, string> = {}): Promise<Reco
 
 // ─── Simple in-memory read cache (TTL: 3 seconds) ───────────
 const readCache = new Map<string, { data: unknown; ts: number }>();
+const missingIndexWarned = new Set<string>();
 const CACHE_TTL_MS = 3000;
 const MAX_CACHE_ENTRIES = 250;
 
@@ -176,6 +177,12 @@ class RtdbRef {
 
     const response = await readFetch(buildUrl(this.path, params), { headers: await databaseHeaders() });
     if (response.status === 400 && this.orderChild) {
+      // No index: Firebase refused the fast query, so the whole list is downloaded instead (slow).
+      const warnKey = `${this.path}|${this.orderChild}`;
+      if (!missingIndexWarned.has(warnKey)) {
+        missingIndexWarned.add(warnKey);
+        console.warn(`[db] Missing index "${this.orderChild}" on "${this.path}" - downloading the whole list. Fix: npx tsx scripts/db-indexes.ts --apply`);
+      }
       return this.getFilteredWithoutIndex();
     }
 

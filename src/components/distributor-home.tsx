@@ -154,13 +154,14 @@ export function DistributorHome() {
         <button type="button" onClick={() => router.push(`/storefront/orders/${order.id}`)} className="block w-full text-left">
           <span className="flex items-start justify-between gap-3">
             <span className="min-w-0">
-              <span className="block text-xl font-bold text-slate-900">{order.placedBy?.role === "ASM" ? "ASM order for approval" : "Order for approval"}</span>
+              <span className="block text-xl font-bold text-slate-900">Please approve this order</span>
+              <span className="block text-sm text-slate-600">{order.placedBy?.role === "ASM" ? `Your ASM${order.placedBy?.name ? ` ${order.placedBy.name}` : ""} placed it for you` : "Placed for you"}. Check and approve.</span>
               <span className="block truncate text-sm text-slate-500">Order {orderNumber(order.id)} · {timeAgo(order.createdAt)}</span>
               <span className="mt-1.5 block"><SourceTag role={order.placedBy?.role} name={order.placedBy?.name} /></span>
             </span>
-            <span className="relative flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold tracking-wide text-emerald-700">
-              <span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" /><span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" /></span>
-              NEW
+            <span className="relative flex shrink-0 items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-bold tracking-wide text-amber-700">
+              <span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75" /><span className="relative inline-flex h-2 w-2 rounded-full bg-amber-500" /></span>
+              WAITING
             </span>
           </span>
           <span className="mt-3 flex justify-between border-t border-slate-100 pt-3">

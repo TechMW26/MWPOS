@@ -10,7 +10,7 @@ import { DataTable } from "@/components/ui/data-table";
 import { DashboardSkeleton } from "@/components/ui/skeleton";
 import { StatCard } from "@/components/ui/stat-card";
 import { CollapsibleSection, OrderBarChart, RevenueLineChart } from "@/components/dashboard/charts";
-import { formatCurrency } from "@/lib/utils";
+import { formatCompactCurrency, formatCurrency } from "@/lib/utils";
 import type { DashboardResponse } from "@/types/dashboard";
 import { getJson } from "@/lib/client/api-cache";
 
@@ -164,19 +164,19 @@ export function OperationsDashboard() {
       </section>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6">
-        <StatCard title="Order value" value={formatCurrency(data.metrics.orderValuePaise)} icon={<IndianRupee className="h-4 w-4" />} description={`${formatCurrency(data.metrics.averageOrderPaise)} average`} />
-        <StatCard title="Orders" value={data.metrics.orders} icon={<ShoppingCart className="h-4 w-4" />} description={`${data.metrics.delivered} delivered`} />
-        <StatCard title="Pending approvals" value={data.metrics.pendingApprovals} icon={<Clock3 className="h-4 w-4" />} description="OTP and C&F queue" trend={data.metrics.pendingApprovals ? "down" : "neutral"} />
-        <StatCard title="Khata due" value={formatCurrency(data.metrics.khataDuePaise)} icon={<IndianRupee className="h-4 w-4" />} description="Outstanding pay-later" />
-        <StatCard title="Fulfillment" value={`${data.metrics.fulfillmentRate}%`} icon={<CheckCircle2 className="h-4 w-4" />} description={`${data.metrics.activeClients} active clients`} />
-        <StatCard title="Low stock" value={data.metrics.lowStock} icon={<Boxes className="h-4 w-4" />} description={`${data.metrics.activeProducts} active products`} trend={data.metrics.lowStock ? "down" : "neutral"} />
+        <StatCard tone="blue" title="Order value" value={formatCompactCurrency(data.metrics.orderValuePaise)} exact={formatCurrency(data.metrics.orderValuePaise)} icon={<IndianRupee className="h-4 w-4" />} description={`${formatCompactCurrency(data.metrics.averageOrderPaise)} per order`} />
+        <StatCard tone="violet" title="Orders" value={data.metrics.orders} icon={<ShoppingCart className="h-4 w-4" />} description={`${data.metrics.delivered} delivered`} />
+        <StatCard tone="amber" title="Pending approvals" value={data.metrics.pendingApprovals} icon={<Clock3 className="h-4 w-4" />} description="Distributor and C&F queue" trend={data.metrics.pendingApprovals ? "down" : "neutral"} />
+        <StatCard tone="rose" title="Khata due" value={formatCompactCurrency(data.metrics.khataDuePaise)} exact={formatCurrency(data.metrics.khataDuePaise)} icon={<IndianRupee className="h-4 w-4" />} description="Pay-later still due" />
+        <StatCard tone="emerald" title="Fulfillment" value={`${data.metrics.fulfillmentRate}%`} icon={<CheckCircle2 className="h-4 w-4" />} description={`${data.metrics.activeClients} active clients`} />
+        <StatCard tone="slate" title="Low stock" value={data.metrics.lowStock} icon={<Boxes className="h-4 w-4" />} description={`${data.metrics.activeProducts} active products`} trend={data.metrics.lowStock ? "down" : "neutral"} />
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
-        <CollapsibleSection title="Order value trend" defaultOpen>
+        <CollapsibleSection title="Order value by day" subtitle="Tap a bar to see that day" defaultOpen>
           <RevenueLineChart data={data.trend} />
         </CollapsibleSection>
-        <CollapsibleSection title="Order pipeline" defaultOpen>
+        <CollapsibleSection title="Order pipeline" subtitle="Where orders are right now" defaultOpen>
           {data.statusCounts.length ? <OrderBarChart data={data.statusCounts} /> : <p className="py-12 text-center text-sm text-muted-foreground">No orders match these filters.</p>}
         </CollapsibleSection>
       </div>

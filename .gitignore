@@ -61,3 +61,5 @@ android/.gradle/
 .env*
 
 tsconfig.tsbuildinfo
+
+rules-backup-*.json

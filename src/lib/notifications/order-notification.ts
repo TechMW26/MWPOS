@@ -18,7 +18,7 @@ export function buildOrderNotificationBody(input: OrderNotificationInput): strin
   const quantity = input.items.reduce((sum, item) => sum + item.quantity, 0);
   const shown = input.items.slice(0, 2).map((item) => `${item.productName} ×${item.quantity}`);
   const remaining = input.items.length - shown.length;
-  return `${quantity} units: ${shown.join(", ")}${remaining > 0 ? ` +${remaining} more` : ""}. Total ${amount(input.totalPaise)}. Review and approve with Firebase OTP.`;
+  return `${quantity} units: ${shown.join(", ")}${remaining > 0 ? ` +${remaining} more` : ""}. Total ${amount(input.totalPaise)}. Open the app to approve or cancel.`;
 }
 
 export async function sendOrderApprovalNotification(input: OrderNotificationInput): Promise<{ sent: boolean; devices: number }> {
@@ -38,7 +38,7 @@ export async function sendOrderApprovalNotification(input: OrderNotificationInpu
     await adminDb.ref(`notifications/${ownerUid}/${notificationId}`).set({
       id: notificationId,
       uid: ownerUid,
-      title: `Order #${input.orderId.slice(0, 8)} needs approval`,
+      title: `Please approve order #${input.orderId.slice(0, 8)}`,
       body,
       type: "WARNING",
       read: false,
@@ -49,7 +49,7 @@ export async function sendOrderApprovalNotification(input: OrderNotificationInpu
     if (tokens.length === 0) return { sent: false, devices: 0 };
     const response = await getFirebaseAdminMessaging().sendEachForMulticast({
       tokens,
-      notification: { title: `Order #${input.orderId.slice(0, 8)} needs approval`, body },
+      notification: { title: `Please approve order #${input.orderId.slice(0, 8)}`, body },
       data: { orderId: input.orderId, click_action: link, type: "ORDER_APPROVAL" },
       webpush: { fcmOptions: { link } },
     });
