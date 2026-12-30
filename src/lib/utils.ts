@@ -22,6 +22,16 @@ export function rupeesToPaise(rupees: number): number {
  * Format paise as INR currency string.
  * E.g., 12345 → "₹123.45"
  */
+// Short Indian money for cards: Rs 12,345 / Rs 9.01 L / Rs 2.43 Cr (no paise).
+export function formatCompactCurrency(paise: number): string {
+  const rupees = Math.round((Number(paise) || 0) / 100);
+  const sign = rupees < 0 ? "-" : "";
+  const value = Math.abs(rupees);
+  if (value >= 1_00_00_000) return `${sign}\u20B9${(value / 1_00_00_000).toFixed(value >= 100_00_00_000 ? 0 : 2)} Cr`;
+  if (value >= 1_00_000) return `${sign}\u20B9${(value / 1_00_000).toFixed(2)} L`;
+  return `${sign}\u20B9${value.toLocaleString("en-IN")}`;
+}
+
 export function formatCurrency(paise: number): string {
   const rupees = paise / 100;
   return new Intl.NumberFormat("en-IN", {
