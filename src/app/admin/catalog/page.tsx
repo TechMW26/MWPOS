@@ -1,5 +1,6 @@
 'use client';
 
+import { usePageSearch } from '@/lib/client/page-search';
 import { wordsMatch } from '@/lib/client/people-search';
 import { useState } from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
@@ -15,7 +16,7 @@ import { invalidateJson } from '@/lib/client/api-cache';
 
 export default function AdminCatalogPage() {
   const [selectedStore, setSelectedStore] = useState('');
-  const [search, setSearch] = useState('');
+  const { query: search, setQuery: setSearch, inHeader } = usePageSearch('Search products by name, brand or SKU');
   const [expandedProduct, setExpandedProduct] = useState<string | null>(null);
   const [assignMsg, setAssignMsg] = useState('');
   const [deleteProductId, setDeleteProductId] = useState<string | null>(null);
@@ -74,10 +75,10 @@ export default function AdminCatalogPage() {
       </div>
 
       <div className="flex items-center gap-4 flex-wrap">
-        <div className="relative flex-1 min-w-[200px]">
+        {!inHeader && <div className="relative flex-1 min-w-[200px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input placeholder="Search products..." value={search} onChange={e => setSearch(e.target.value)} className="pl-10" />
-        </div>
+        </div>}
         <div className="flex items-center gap-2">
           <label className="text-sm font-medium whitespace-nowrap">Assign to:</label>
           <select className="flex h-10 rounded-md border px-3 py-2 text-sm w-48" value={selectedStore} onChange={e => setSelectedStore(e.target.value)}>

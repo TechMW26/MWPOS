@@ -1,5 +1,6 @@
 'use client';
 
+import { usePageSearch } from '@/lib/client/page-search';
 import { distributorMatches } from '@/lib/client/distributor-search';
 import { useEffect, useMemo, useState } from 'react';
 import { Loader2, Search, Store } from 'lucide-react';
@@ -15,7 +16,7 @@ type AsmRow = { uid: string; displayName?: string; phone?: string };
 export function AsmDistributorAssign({ asmUid, onChanged }: { asmUid: string; onChanged?: () => void }) {
   const [distributors, setDistributors] = useState<DistributorRow[] | null>(null);
   const [asmNames, setAsmNames] = useState<Record<string, string>>({});
-  const [query, setQuery] = useState('');
+  const { query, setQuery, inHeader } = usePageSearch('Search distributors by code, name or city');
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
 
@@ -60,10 +61,10 @@ export function AsmDistributorAssign({ asmUid, onChanged }: { asmUid: string; on
       <p className="text-sm text-muted-foreground">Tick the distributors this ASM handles. A ticked distributor is seen only by this ASM.</p>
     </CardHeader>
     <CardContent className="space-y-3">
-      <div className="relative">
+      {!inHeader && <div className="relative">
         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input className="pl-9" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by code, name or city" aria-label="Search distributors" />
-      </div>
+      </div>}
       {error && <p className="text-sm text-red-700">{error}</p>}
       {!distributors ? <div className="flex items-center justify-center py-6 text-muted-foreground"><Loader2 className="mr-2 h-4 w-4 animate-spin" />Loading</div>
         : rows.length === 0 ? <p className="py-4 text-center text-sm text-muted-foreground">No distributors found.</p>

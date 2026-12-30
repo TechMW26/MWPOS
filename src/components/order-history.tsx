@@ -1,5 +1,6 @@
 "use client";
 
+import { usePageSearch } from "@/lib/client/page-search";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowRight, RefreshCw, Search } from "lucide-react";
@@ -29,12 +30,12 @@ export function OrderHistory({ basePath, newOrderHref }: { basePath: string; new
   const [status, setStatus] = useState("");
   const [distributorId, setDistributorId] = useState("");
   const [asmId, setAsmId] = useState("");
-  const [search, setSearch] = useState("");
-  // Opened from the top search bar: /orders?search=...
+  const { query: search, setQuery: setSearch, inHeader } = usePageSearch("Search orders by number, distributor, code, ASM or amount");
+  // Opened with /orders?search=... (Admin: the header box reads it itself)
   useEffect(() => {
     const fromUrl = new URLSearchParams(window.location.search).get("search");
-    if (fromUrl) setSearch(fromUrl);
-  }, []);
+    if (fromUrl && !inHeader) setSearch(fromUrl);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadOrders = useCallback((refresh = false) => {
     if (refresh) setRefreshing(true);
@@ -102,7 +103,7 @@ export function OrderHistory({ basePath, newOrderHref }: { basePath: string; new
           <select aria-label="Filter orders by status" value={status} onChange={(event) => setStatus(event.target.value)} className="h-10 rounded-md border bg-background px-3 text-sm">
             <option value="">All statuses</option>{statuses.map((item) => <option key={item} value={item}>{label(item)}</option>)}
           </select>
-          <label className="flex h-10 items-center gap-2 rounded-md border bg-background px-3"><Search className="h-4 w-4" /><input aria-label="Search order history" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search order or user" className="min-w-0 flex-1 bg-transparent text-sm outline-none" /></label>
+          {!inHeader && <label className="flex h-10 items-center gap-2 rounded-md border bg-background px-3"><Search className="h-4 w-4" /><input aria-label="Search order history" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search order or user" className="min-w-0 flex-1 bg-transparent text-sm outline-none" /></label>}
         </CardContent>
       </Card>
 

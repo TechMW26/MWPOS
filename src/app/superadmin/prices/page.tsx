@@ -1,5 +1,6 @@
 'use client';
 
+import { usePageSearch } from '@/lib/client/page-search';
 import { wordsMatch } from '@/lib/client/people-search';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -45,10 +46,16 @@ export default function PriceListsPage() {
   const [state, setState] = useState('');
   const [district, setDistrict] = useState('');
   const [storeId, setStoreId] = useState('');
-  const [storeSearch, setStoreSearch] = useState('');
+  // One search bar: while choosing a distributor it finds distributors, after that it finds products.
+  const choosingDistributor = scope === 'DISTRIBUTOR' && !storeId;
+  const { query: pageQuery, setQuery: setPageQuery, inHeader } = usePageSearch(choosingDistributor ? 'Search distributor by code (733), name, city or phone' : 'Search products by name or SKU');
+  const storeSearch = choosingDistributor ? pageQuery : '';
+  const setStoreSearch = setPageQuery;
+  const productSearch = choosingDistributor ? '' : pageQuery;
+  const setProductSearch = setPageQuery;
+  useEffect(() => { setPageQuery(''); }, [storeId, scope, setPageQuery]);
 
   const [edits, setEdits] = useState<Record<string, string>>({});
-  const [productSearch, setProductSearch] = useState('');
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
@@ -216,7 +223,7 @@ export default function PriceListsPage() {
               </select>
             </div>}
           </div> : <div className="space-y-2">
-            <div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" placeholder="Search distributor by code (MWD-0733 or 733), name, city or phone" value={storeSearch} onChange={(event) => setStoreSearch(event.target.value)} /></div>
+            {inHeader ? <p className="text-xs text-muted-foreground">Type a distributor code, name, city or phone in the search bar at the top, then pick from the list.</p> : <div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" placeholder="Search distributor by code (MWD-0733 or 733), name, city or phone" value={storeSearch} onChange={(event) => setStoreSearch(event.target.value)} /></div>}
             <select className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={storeId} onChange={(event) => setStoreId(event.target.value)}>
               <option value="">{storeOptions.length ? 'Select distributor' : 'No distributor matches'}</option>
               {selectedStore && !storeOptions.some((item) => item.id === selectedStore.id) && <option value={selectedStore.id}>{[selectedStore.code, selectedStore.name, selectedStore.city].filter(Boolean).join(' \u00B7 ')}</option>}
@@ -232,7 +239,7 @@ export default function PriceListsPage() {
           <p className="text-sm text-muted-foreground">Price per piece, before tax. Leave a box empty to use the price shown under &quot;Now&quot;.</p>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" placeholder="Search product" value={productSearch} onChange={(event) => setProductSearch(event.target.value)} /></div>
+          {!inHeader && <div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" placeholder="Search product" value={productSearch} onChange={(event) => setProductSearch(event.target.value)} /></div>}
           <div className="divide-y rounded-xl border">
             {rows.map((row) => {
               const edited = row.sku.id in edits;

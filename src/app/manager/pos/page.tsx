@@ -1,4 +1,5 @@
 'use client';
+import { usePageSearch } from '@/lib/client/page-search';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
@@ -18,7 +19,7 @@ export default function POSPage() {
   const [products, setProducts] = useState<any[]>([]);
   const [distributors, setDistributors] = useState<any[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [search, setSearch] = useState('');
+  const { query: search, setQuery: setSearch, inHeader } = usePageSearch('Search SKU or barcode');
   const [selectedDistributor, setSelectedDistributor] = useState('');
   const [paymentMode, setPaymentMode] = useState<'PAY_LATER' | 'UPFRONT'>('PAY_LATER');
   const [loading, setLoading] = useState(true);
@@ -109,7 +110,7 @@ export default function POSPage() {
               {distributors.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
             </select>
           </div>
-          <Input placeholder="Search SKU or barcode..." value={search} onChange={e => setSearch(e.target.value)} autoFocus />
+          {!inHeader && <Input placeholder="Search SKU or barcode..." value={search} onChange={e => setSearch(e.target.value)} autoFocus />}
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3 max-h-[500px] overflow-y-auto">
             {filteredSkus.slice(0, 24).map(sku => (
               <button key={sku.id} onClick={() => addToCart(sku)} className="p-3 border rounded-lg text-left hover:bg-muted transition-colors">

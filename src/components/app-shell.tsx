@@ -10,6 +10,7 @@ import { LogOut, Menu, Search, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { getJson, invalidateJson } from "@/lib/client/api-cache";
 import { useRouter } from "next/navigation";
+import { PageSearchContext } from "@/lib/client/page-search";
 
 export interface AppNavItem {
   href: string;
@@ -33,6 +34,18 @@ export function AppShell({ children, nav, bottomNav, roleLabel }: AppShellProps)
   const [searchOpen, setSearchOpen] = useState(false);
   const [results, setResults] = useState<Array<{ label: string; type: string; href: string; hint?: string }>>([]);
   const searchBoxRef = useRef<HTMLDivElement>(null);
+  // When the open page has a list, the header box searches that list (see usePageSearch).
+  const [pageQuery, setPageQuery] = useState("");
+  const [pagePlaceholder, setPagePlaceholder] = useState<string | null>(null);
+  const pageSearch = useMemo(() => ({ query: pageQuery, setQuery: setPageQuery, placeholder: pagePlaceholder, setPlaceholder: setPagePlaceholder }), [pageQuery, pagePlaceholder]);
+  const listMode = pagePlaceholder !== null;
+  useEffect(() => {
+    // New page: start with an empty box (or the ?search= it was opened with).
+    const fromUrl = new URLSearchParams(window.location.search).get("search");
+    setPageQuery(fromUrl ?? "");
+    setSearch("");
+    setSearchOpen(false);
+  }, [pathname]);
   const mobileNav = (bottomNav ?? nav).slice(0, 5);
   const activeItem = useMemo(
     () => nav.find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`)) ?? nav[0],
@@ -121,6 +134,7 @@ export function AppShell({ children, nav, bottomNav, roleLabel }: AppShellProps)
   }, [search, nav]);
 
   return (
+    <PageSearchContext.Provider value={pageSearch}>
     <div data-mw-app-shell className="min-h-dvh bg-background text-foreground">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-72 border-r bg-card/95 px-4 py-5 shadow-sm backdrop-blur lg:flex lg:flex-col">
         <Brand roleLabel={roleLabel} />
@@ -129,22 +143,25 @@ export function AppShell({ children, nav, bottomNav, roleLabel }: AppShellProps)
       </aside>
 
       <header className="sticky top-0 z-20 border-b bg-background/90 backdrop-blur lg:ml-72">
-        <div className="flex h-16 items-center gap-3 px-4 sm:px-6">
+        <div className="flex min-h-16 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 sm:px-6">
           <MobileLogo />
           <div className="min-w-0 flex-1">
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{roleLabel}</p>
             <h1 className="truncate text-lg font-semibold sm:text-xl">{activeItem?.label ?? "Dashboard"}</h1>
           </div>
-          <div ref={searchBoxRef} className="relative hidden min-w-80 md:block">
+          {/* The page's one search bar: same place on every page. Phone: full width under the title. */}
+          <div ref={searchBoxRef} className="relative order-last w-full md:order-none md:w-[26rem] md:max-w-[40vw]">
             <form
+              role="search"
               onSubmit={(event) => {
                 event.preventDefault();
+                if (listMode) return;
                 const first = results[0];
                 if (first) router.push(first.href);
               }}
-              className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm text-muted-foreground transition-colors focus-within:border-primary focus-within:bg-background"
+              className="flex h-11 items-center gap-2 rounded-lg border bg-muted/40 px-3 text-sm text-muted-foreground transition-colors focus-within:border-primary focus-within:bg-background focus-within:ring-2 focus-within:ring-primary/20"
             >
-              <Search className="h-4 w-4" />
+              <Search className="h-4 w-4 shrink-0" />
               <input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}

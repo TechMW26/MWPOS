@@ -1,5 +1,6 @@
 'use client';
 
+import { usePageSearch } from '@/lib/client/page-search';
 import { useEffect, useMemo, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DataTable } from '@/components/ui/data-table';
@@ -68,8 +69,7 @@ export default function CfsPage() {
   const selectedCf = cfs.find(cf => cf.uid === selectedCfId) || null;
   const assignedAsms = asms.filter(asm => asm.cfId === selectedCfId);
   const unassignedAsms = asms.filter(asm => !asm.cfId);
-  const [cfSearch, setCfSearch] = useState('');
-  const [assignSearch, setAssignSearch] = useState('');
+  const { query: cfSearch, setQuery: setCfSearch, inHeader } = usePageSearch('Search C&F or ASM by name, phone or district');
   const shownCfs = cfs.filter((cf) => personMatches(cf, cfSearch));
 
   function toggleAsm(uid: string) {
@@ -177,7 +177,7 @@ export default function CfsPage() {
       <Card>
         <CardHeader><CardTitle>All C&amp;F Users ({cfSearch ? `${shownCfs.length} of ${cfs.length}` : cfs.length})</CardTitle></CardHeader>
         <CardContent>
-          <SearchBox className="mb-4" value={cfSearch} onChange={setCfSearch} placeholder="Search C&F name, phone or district" />
+          {!inHeader && <SearchBox className="mb-4" value={cfSearch} onChange={setCfSearch} placeholder="Search C&F name, phone or district" />}
           <DataTable data={shownCfs} columns={[
             { key: 'displayName', header: 'Name', render: u => <Link href={`${base}/cfs/${u.uid}`} className="font-semibold text-blue-600 hover:underline">{u.displayName || u.phone}</Link> },
             { key: 'phone', header: 'Phone', render: u => (
@@ -225,14 +225,13 @@ export default function CfsPage() {
             <Button type="button" onClick={assignSelected} disabled={!selectedCfId || selectedAsmIds.length === 0 || saving}>Assign selected</Button>
           </div>
 
-          <SearchBox className="mb-3" value={assignSearch} onChange={setAssignSearch} placeholder="Search ASM to assign" />
-          <DataTable data={unassignedAsms.filter((asm) => personMatches(asm, assignSearch))} columns={[
+          <DataTable data={unassignedAsms.filter((asm) => personMatches(asm, cfSearch))} columns={[
             { key: 'select', header: '', render: asm => <input type="checkbox" checked={selectedAsmIds.includes(asm.uid)} onChange={() => toggleAsm(asm.uid)} className="h-4 w-4" /> },
             { key: 'displayName', header: 'ASM' },
             { key: 'phone', header: 'Phone', render: asm => asm.phone || '-' },
             { key: 'districtId', header: 'District', render: asm => asm.districtId || '-' },
             { key: 'status', header: 'Status', render: asm => <Badge variant={asm.isActive ? 'success' : 'destructive'}>{asm.isActive ? 'Active' : 'Inactive'}</Badge> },
-          ]} emptyMessage={assignSearch ? 'No ASM matches this search.' : 'No unassigned ASMs found.'} />
+          ]} emptyMessage={cfSearch ? 'No ASM matches this search.' : 'No unassigned ASMs found.'} />
         </CardContent>
       </Card>
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { usePageSearch } from '@/lib/client/page-search';
 import { wordsMatch } from '@/lib/client/people-search';
 import { useState } from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
@@ -14,7 +15,7 @@ import { useRealtimeList } from '@/lib/hooks/use-realtime-list';
 import { invalidateJson } from '@/lib/client/api-cache';
 
 export default function CatalogPage() {
-  const [search, setSearch] = useState('');
+  const { query: search, setQuery: setSearch, inHeader } = usePageSearch('Search products by name, brand or SKU');
   const [expandedProduct, setExpandedProduct] = useState<string | null>(null);
   const [deleteProductId, setDeleteProductId] = useState<string | null>(null);
   const productsLive = useRealtimeList({ path: 'products', fallbackUrl: '/api/products' });
@@ -59,10 +60,10 @@ export default function CatalogPage() {
           </Link>
         </div>
       </div>
-      <div className="relative">
+      {!inHeader && <div className="relative">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input placeholder="Search products by name or brand..." value={search} onChange={e => setSearch(e.target.value)} className="pl-10" />
-      </div>
+      </div>}
       {error ? (
         <Card className="border-destructive"><CardContent className="p-4 text-center"><p className="text-destructive">{error}</p></CardContent></Card>
       ) : filtered.length === 0 ? (

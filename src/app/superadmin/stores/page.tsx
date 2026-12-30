@@ -1,5 +1,6 @@
 'use client';
 
+import { usePageSearch } from '@/lib/client/page-search';
 import { useState, useEffect, useMemo } from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { DataTable } from '@/components/ui/data-table';
@@ -38,7 +39,7 @@ export default function DistributorsPage() {
   const [cfs, setCfs] = useState<Array<{ uid: string; displayName?: string; phone?: string }>>([]);
   const cfName = (uid?: string | null) => { const cf = cfs.find((item) => item.uid === uid); return cf ? cf.displayName || cf.phone || 'C&F' : ''; };
   useEffect(() => { fetch('/api/users?role=C_AND_F', { cache: 'no-store' }).then((r) => r.ok ? r.json() : []).then((list) => setCfs(Array.isArray(list) ? list.filter((u: { role?: string }) => u.role === 'C_AND_F') : [])).catch(() => {}); }, []);
-  const [search, setSearch] = useState('');
+  const { query: search, setQuery: setSearch, inHeader } = usePageSearch('Search distributors by code (733), name, city, phone or ASM');
   const shown = useMemo(() => distributors.filter((d) => distributorMatches(d, search, asmName(d.asmId))), [distributors, search, asms]);
 
   // Edit form sits under a long list: bring it into view when it opens.
@@ -238,10 +239,10 @@ export default function DistributorsPage() {
       <Card>
         <CardHeader><CardTitle>All Distributors ({search.trim() ? `${shown.length} of ${distributors.length}` : distributors.length})</CardTitle></CardHeader>
         <CardContent>
-          <div className="relative mb-4">
+          {!inHeader && <div className="relative mb-4">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input className="pl-9" placeholder="Search by code (MWD-0733 or 733), name, city, phone or ASM" value={search} onChange={(e) => setSearch(e.target.value)} />
-          </div>
+          </div>}
           <DataTable
             emptyMessage={search.trim() ? 'No distributor matches this search.' : 'No data found.'}
             data={shown}

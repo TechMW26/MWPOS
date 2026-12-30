@@ -1,5 +1,6 @@
 "use client";
 
+import { usePageSearch } from "@/lib/client/page-search";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   MapPinIcon,
@@ -40,7 +41,7 @@ export default function DistrictsPage() {
   const [districts, setDistricts] = useState<DistrictRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  const [query, setQuery] = useState("");
+  const { query, setQuery, inHeader } = usePageSearch("Search district, city or state");
   const [status, setStatus] = useState<"ALL" | "ACTIVE" | "INACTIVE">("ALL");
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<DistrictRow | null>(null);
@@ -163,8 +164,8 @@ export default function DistrictsPage() {
       <Card>
         <CardHeader className="gap-4">
           <CardTitle>Configured districts</CardTitle>
-          <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_220px]">
-            <label className="relative block">
+          <div className={inHeader ? "flex justify-end" : "grid gap-3 md:grid-cols-[minmax(0,1fr)_220px]"}>
+            {!inHeader && <label className="relative block">
               <MagnifyingGlassIcon className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
               <Input
                 className="pl-10"
@@ -173,7 +174,7 @@ export default function DistrictsPage() {
                 placeholder="Search district, city or state"
                 aria-label="Search districts"
               />
-            </label>
+            </label>}
             <select
               className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
               value={status}

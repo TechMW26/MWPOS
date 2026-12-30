@@ -1,5 +1,6 @@
 'use client';
 
+import { usePageSearch } from '@/lib/client/page-search';
 import { wordsMatch } from '@/lib/client/people-search';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
@@ -134,7 +135,9 @@ export default function RegionsPage() {
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [skus, products, productSearch]);
 
-  const shown = regions.filter((region) => !stateFilter || region.state === stateFilter);
+  const { query: regionSearch } = usePageSearch('Search regions by name, district, ASM or C&F');
+  const shown = regions.filter((region) => (!stateFilter || region.state === stateFilter)
+    && wordsMatch(regionSearch, region.name, region.state, ...region.districts, ...(region.asms ?? []).map((asm) => asm.name), ...(region.cfs ?? []).map((cf) => cf.name)));
   const states = Array.from(new Set(regions.map((region) => region.state))).sort();
 
   if (loading) return <div className="flex items-center justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /><span className="ml-3 text-muted-foreground">Loading regions...</span></div>;

@@ -1,5 +1,6 @@
 'use client';
 
+import { usePageSearch } from '@/lib/client/page-search';
 import { useEffect, useMemo, useState } from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { DataTable } from '@/components/ui/data-table';
@@ -62,7 +63,7 @@ export default function AsmPage() {
     equalValue: 'ASM',
   });
   const managers = liveManagers;
-  const [asmSearch, setAsmSearch] = useState('');
+  const { query: asmSearch, setQuery: setAsmSearch, inHeader } = usePageSearch('Search ASMs by name, phone or district');
   const shownManagers = managers.filter((m) => personMatches(m, asmSearch));
 
   function getDistrictsForLocation(state: string): string[] {
@@ -265,7 +266,7 @@ export default function AsmPage() {
           <Card>
             <CardHeader><CardTitle>All ASMs ({asmSearch ? `${shownManagers.length} of ${managers.length}` : managers.length})</CardTitle></CardHeader>
             <CardContent>
-              <SearchBox className="mb-4" value={asmSearch} onChange={setAsmSearch} placeholder="Search ASM name, phone or district" />
+              {!inHeader && <SearchBox className="mb-4" value={asmSearch} onChange={setAsmSearch} placeholder="Search ASM name, phone or district" />}
               <DataTable data={shownManagers} columns={[
                 { key: 'displayName', header: 'Name', render: (m) => (
                   <Link href={`${base}/store-managers/${m.uid}`} className="text-blue-600 hover:underline font-medium flex items-center gap-1">

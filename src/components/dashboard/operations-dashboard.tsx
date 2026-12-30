@@ -1,5 +1,6 @@
 "use client";
 
+import { usePageSearch } from "@/lib/client/page-search";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertCircle, Boxes, CheckCircle2, Clock3, IndianRupee, RefreshCw, Search, ShoppingCart, Store, Users } from "lucide-react";
@@ -43,16 +44,22 @@ export function OperationsDashboard() {
   const [distributorId, setDistributorId] = useState("");
   const [asmId, setAsmId] = useState("");
   const [status, setStatus] = useState("");
-  const [search, setSearch] = useState("");
+  const { query: search, setQuery: setSearch, inHeader } = usePageSearch("Search orders by number, distributor or ASM");
+  // Wait until typing stops before asking the server again.
+  const [typed, setTyped] = useState(search);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setTyped(search), 350);
+    return () => window.clearTimeout(timer);
+  }, [search]);
 
   const queryString = useMemo(() => {
     const params = new URLSearchParams({ days });
     if (distributorId) params.set("distributorId", distributorId);
     if (asmId) params.set("asmId", asmId);
     if (status) params.set("status", status);
-    if (search.trim()) params.set("search", search.trim());
+    if (typed.trim()) params.set("search", typed.trim());
     return params.toString();
-  }, [days, distributorId, asmId, status, search]);
+  }, [days, distributorId, asmId, status, typed]);
 
   const load = useCallback(async (background = false) => {
     background ? setRefreshing(true) : setLoading(true);
@@ -119,7 +126,7 @@ export function OperationsDashboard() {
           </Button>
         </div>
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <div className={`mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 ${inHeader ? "xl:grid-cols-4" : "xl:grid-cols-5"}`}>
           <label className="space-y-1 text-xs font-medium text-muted-foreground">
             Period
             <select aria-label="Dashboard period" value={days} onChange={(event) => setDays(event.target.value)} className="flex h-10 w-full rounded-md border bg-background px-3 text-sm text-foreground">
@@ -152,13 +159,13 @@ export function OperationsDashboard() {
               {data.filters.statuses.map((option) => <option key={option} value={option}>{readable(option)}</option>)}
             </select>
           </label>
-          <label className="space-y-1 text-xs font-medium text-muted-foreground">
+          {!inHeader && <label className="space-y-1 text-xs font-medium text-muted-foreground">
             Search
             <span className="flex h-10 items-center gap-2 rounded-md border bg-background px-3">
               <Search className="h-4 w-4" />
-              <input aria-label="Search orders" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Order, ASM, client…" className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none" />
+              <input aria-label="Search orders" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Order, ASM, client..." className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none" />
             </span>
-          </label>
+          </label>}
         </div>
         {error && <p className="mt-3 text-sm text-destructive">Refresh failed: {error}. Showing the most recent data.</p>}
       </section>

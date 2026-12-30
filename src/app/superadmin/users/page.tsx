@@ -1,5 +1,6 @@
 'use client';
 
+import { usePageSearch } from '@/lib/client/page-search';
 import { useEffect, useState } from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { DataTable } from '@/components/ui/data-table';
@@ -42,7 +43,7 @@ export default function UsersPage() {
   const { base, isAdmin } = usePortal();
   // Admin only manages ASM, C&F and Distributor users; other accounts are not shown.
   const users = isAdmin ? allUsers.filter((u: any) => ['ASM', 'C_AND_F', 'DISTRIBUTOR'].includes(u.role)) : allUsers;
-  const [userSearch, setUserSearch] = useState('');
+  const { query: userSearch, setQuery: setUserSearch, inHeader } = usePageSearch('Search users by name, phone or district');
   const [roleFilter, setRoleFilter] = useState('');
   const shownUsers = users.filter((u: any) => (!roleFilter || u.role === roleFilter) && personMatches(u, userSearch));
 
@@ -295,8 +296,8 @@ export default function UsersPage() {
         </CardContent></Card>
       ) : (
         <Card><CardHeader><CardTitle>All Users ({userSearch || roleFilter ? `${shownUsers.length} of ${users.length}` : users.length})</CardTitle></CardHeader><CardContent>
-          <div className="mb-4 flex flex-col gap-2 sm:flex-row">
-            <SearchBox className="flex-1" value={userSearch} onChange={setUserSearch} placeholder="Search name, phone or district" />
+          <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:justify-end">
+            {!inHeader && <SearchBox className="flex-1" value={userSearch} onChange={setUserSearch} placeholder="Search name, phone or district" />}
             <select aria-label="Filter by role" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} className="h-11 rounded-lg border bg-background px-3 text-sm sm:w-48">
               <option value="">All roles</option>
               <option value="ASM">ASM</option>
